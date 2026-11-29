@@ -5,9 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -21,6 +24,20 @@ import androidx.core.content.ContextCompat
  */
 class SeatService : Service() {
     override fun onBind(intent: Intent?) = null
+
+    // 블루투스를 끄면 스캔·광고가 죽으므로 서비스도 멈춤. 다시 켜고 앱을 열면 새로 시작
+    private val bluetoothOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_TURNING_OFF) stopSelf()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this, bluetoothOff, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,6 +68,7 @@ class SeatService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(bluetoothOff)
         (SeatNetwork.instance as? BleSeatNetwork)?.stop()
         SeatNetwork.instance = SimulatedSeatNetwork()
         super.onDestroy()

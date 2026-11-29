@@ -78,6 +78,10 @@
         <activity android:name=".PhotoActivity" />
         <!-- 헤드라인 뉴스 -->
         <activity android:name=".NewsActivity" />
+        <!-- 오픈톡 -->
+        <activity
+            android:name=".TalkActivity"
+            android:windowSoftInputMode="adjustResize" />
         <!-- 마이 -->
         <activity android:name=".MyActivity" />
 

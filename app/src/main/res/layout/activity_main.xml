@@ -407,7 +407,7 @@
                 android:layout_height="84dp"
                 android:background="@drawable/circle_menu"
                 android:clickable="true"
-                android:contentDescription="오픈톡 (준비 중)"
+                android:contentDescription="오픈톡"
                 android:focusable="true"
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"

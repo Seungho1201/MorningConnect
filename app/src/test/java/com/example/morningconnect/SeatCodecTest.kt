@@ -42,7 +42,30 @@ class SeatCodecTest {
         assertEquals(3, m.receiver); assertArrayEquals(secret, m.secret); assertTrue(m.confirmed)
 
         assertEquals(SeatMsg.Scanned(1, 2), roundTrip(SeatMsg.Scanned(1, 2)))
-        assertEquals(SeatMsg.Presence(9), roundTrip(SeatMsg.Presence(9)))
+        val p = roundTrip(SeatMsg.Presence(9, peer)) as SeatMsg.Presence
+        assertEquals(9, p.from); assertEquals(look, p.peer.look)
+    }
+
+    @Test
+    fun talk_roundTripsAndPacksNewestFirst() {
+        val long = "가".repeat(BleSeatNetwork.TALK_CHARS)  // 한글 60자 = 180바이트
+        val bytes = SeatCodec.encode(SeatMsg.Talk(3, peer, listOf(7 to long, 6 to "고마워요", 5 to "여기 자리 비어 있나요?")))
+        assertTrue("${bytes.size} bytes", bytes.size <= SeatCodec.TALK_MAX)
+        val t = SeatCodec.decode(bytes) as SeatMsg.Talk
+        assertEquals(look, t.sender.look)
+        // 가장 긴 최근 말은 꼭 들어가고, 넘치는 옛말은 빠짐
+        assertEquals(listOf(7 to long, 6 to "고마워요"), t.lines)
+
+        val short = SeatCodec.decode(SeatCodec.encode(SeatMsg.Talk(3, peer, listOf(2 to "안녕 😀", 1 to "hi")))) as SeatMsg.Talk
+        assertEquals(listOf(2 to "안녕 😀", 1 to "hi"), short.lines)
+    }
+
+    @Test
+    fun rudeWords_areCaughtEvenWithSpaces() {
+        assertTrue(isRude("시 발 진짜"))
+        assertTrue(isRude("이 병.신아"))
+        assertTrue(!isRude("약냉방 칸이 4번째 칸이래요"))
+        assertTrue(!isRude("고마워요"))
     }
 
     @Test
