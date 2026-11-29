@@ -28,6 +28,7 @@ import java.security.SecureRandom
  *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
  *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Scanned(인증서 확인)
  *   오픈톡:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄
+ *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
  */
 sealed class SeatMsg {
     abstract val from: Int   // 보낸 폰의 앱 안 번호 (블루투스 주소는 자꾸 바뀌어서 따로 둠)
@@ -50,11 +51,25 @@ sealed class SeatMsg {
 
     // 오픈톡: (번호, 내용) 최근 것부터. 받는 쪽은 (보낸 폰, 번호)로 중복을 거름
     class Talk(override val from: Int, val sender: Peer, val lines: List<Pair<Int, String>>) : SeatMsg()
+
+    // 미니게임: 내 판 상태. 방장은 players 에 참가자 목록(자기가 맨 앞), 참가자는 빈 목록으로 '들어갈게요'
+    data class Game(
+        override val from: Int, val player: Peer, val room: Int, val kind: Int, val seed: Int,
+        val phase: Int, val score: Int, val players: List<Int>,
+    ) : SeatMsg() {
+        val isHost get() = players.firstOrNull() == from
+
+        companion object {
+            const val OPEN = 0
+            const val PLAYING = 1
+            const val DONE = 2
+        }
+    }
 }
 
 /**
  * 광고에 담는 바이트 형식. 레거시 광고(31바이트)의 제조사 데이터에 들어가도록 최대 [MAX]바이트.
- * 오픈톡만 확장 광고(BLE 5)라 [TALK_MAX]바이트까지.
+ * 오픈톡·미니게임은 확장 광고(BLE 5)라 [EXT_MAX]바이트까지.
  * [MAGIC](2) + 종류(1) + 보낸 폰(4) + 종류별 내용
  */
 object SeatCodec {
@@ -62,7 +77,7 @@ object SeatCodec {
     const val COMPANY = 0xFFFF
     val MAGIC = byteArrayOf('M'.code.toByte(), 'C'.code.toByte())
     const val MAX = 24
-    const val TALK_MAX = 240  // 확장 광고 한 조각(254바이트)에 들어가게
+    const val EXT_MAX = 240  // 확장 광고 한 조각(254바이트)에 들어가게
 
     private const val PRESENCE: Byte = 0
     private const val OFFER: Byte = 1
@@ -70,9 +85,10 @@ object SeatCodec {
     private const val MATCH: Byte = 3
     private const val SCANNED: Byte = 4
     private const val TALK: Byte = 5
+    private const val GAME: Byte = 6
 
     fun encode(m: SeatMsg): ByteArray {
-        val b = ByteBuffer.allocate(if (m is SeatMsg.Talk) TALK_MAX else MAX).put(MAGIC)
+        val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
         when (m) {
             is SeatMsg.Presence -> { b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer) }
             is SeatMsg.Offer -> {
@@ -93,6 +109,11 @@ object SeatCodec {
                     if (t.size > 255 || b.remaining() < 3 + t.size) break
                     b.putShort(seq.toShort()).put(t.size.toByte()).put(t)
                 }
+            }
+            is SeatMsg.Game -> {
+                b.put(GAME).putInt(m.from); putPeer(b, m.player)
+                b.putInt(m.room).put(m.kind.toByte()).putInt(m.seed).put(m.phase.toByte()).putInt(m.score)
+                b.put(m.players.size.toByte()); m.players.forEach { b.putInt(it) }
             }
         }
         return b.array().copyOf(b.position())
@@ -127,6 +148,17 @@ object SeatCodec {
                         add(seq to String(t, Charsets.UTF_8))
                     }
                 })
+                GAME -> {
+                    val peer = getPeer(b, from)
+                    val room = b.int
+                    val kind = b.get().toInt()
+                    val seed = b.int
+                    val phase = b.get().toInt()
+                    val score = b.int
+                    val n = b.get().toInt()
+                    require(kind in MiniGame.entries.indices && phase in 0..2 && n in 0..MiniGame.MAX_PLAYERS)
+                    SeatMsg.Game(from, peer, room, kind, seed, phase, score, List(n) { b.int })
+                }
                 else -> null
             }
         }
@@ -221,9 +253,11 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
         advCallback?.let { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertising(cb) } }
         advCallback = null
-        if (Build.VERSION.SDK_INT >= 26) talkCallback?.let { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(cb) } }
-        talkCallback = null
+        if (Build.VERSION.SDK_INT >= 26) extSets.values.forEach { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(cb) } }
+        extSets.clear()
         talk.clear()
+        game = null
+        games.clear()
         scanning = false
         main.removeCallbacksAndMessages(null)
     }
@@ -258,7 +292,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
             is SeatMsg.Match -> c.session; is SeatMsg.Scanned -> c.session
-            is SeatMsg.Presence, is SeatMsg.Talk -> return
+            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game -> return
         }
         if (mine == session) advertise(presence())
     }
@@ -273,11 +307,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             is SeatMsg.Offer -> looks[msg.from] = msg.giver.look
             is SeatMsg.Accept -> looks[msg.from] = msg.receiver.look
             is SeatMsg.Talk -> looks[msg.from] = msg.sender.look
+            is SeatMsg.Game -> looks[msg.from] = msg.player.look
             else -> Unit
         }
         listeners.toList().forEach { it(msg) }
         when (msg) {
             is SeatMsg.Talk -> heard(msg)
+            is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
             is SeatMsg.Offer -> maybeOffer(msg)
             is SeatMsg.Match -> if (taken.add(msg.session) && msg.receiver != me) onTaken?.invoke(Handoff.sessionId(msg.session))
             else -> Unit
@@ -401,7 +437,6 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private val talkSeen = HashSet<Long>()
     private var talkSeq = 0
     private val myLines = ArrayDeque<Triple<Int, String, Long>>()  // 최근 내 말 (번호, 내용, 보낸 시각), 최근 것부터
-    private var talkCallback: AdvertisingSetCallback? = null
 
     // 확장 광고(BLE 5)를 못 하는 폰은 오픈톡 불가
     val canTalk get() = Build.VERSION.SDK_INT >= 26 && adapter?.isLeExtendedAdvertisingSupported == true
@@ -417,13 +452,17 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         myLines.removeAll { now - it.third > TALK_AIR_MS }
         addLine(TalkLine(me, context.store.look, t))
         // 잇달아 말해도 앞의 말이 묻히지 않게 최근 말을 같이 실어 TALK_AIR_MS 동안 광고
-        advertiseTalk(SeatMsg.Talk(me, myPeer(), myLines.map { it.first to it.second }))
+        advertiseExt("talk", SeatMsg.Talk(me, myPeer(), myLines.map { it.first to it.second }), TALK_AIR_MS)
     }
 
-    @androidx.annotation.RequiresApi(26)
-    private fun advertiseTalk(msg: SeatMsg.Talk) {
+    private val extSets = HashMap<String, AdvertisingSetCallback>()  // "talk", "game"
+
+    // 레거시 광고(Presence 등)와 따로 도는 확장 광고. 같은 key 는 바꿔 끼우고 msg == null 이면 멈춤. airMs = 0 이면 멈출 때까지
+    private fun advertiseExt(key: String, msg: SeatMsg?, airMs: Long = 0) {
+        if (Build.VERSION.SDK_INT < 26) return
         val advertiser = adapter?.bluetoothLeAdvertiser ?: return
-        talkCallback?.let { runCatching { advertiser.stopAdvertisingSet(it) } }
+        extSets.remove(key)?.let { runCatching { advertiser.stopAdvertisingSet(it) } }
+        if (msg == null) return
         val params = AdvertisingSetParameters.Builder()
             .setLegacyMode(false)
             .setConnectable(false)
@@ -437,12 +476,12 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             .build()
         val cb = object : AdvertisingSetCallback() {
             override fun onAdvertisingSetStarted(set: AdvertisingSet?, txPower: Int, status: Int) {
-                if (status != AdvertisingSetCallback.ADVERTISE_SUCCESS) Log.w(TAG, "talk advertise failed $status")
+                if (status != AdvertisingSetCallback.ADVERTISE_SUCCESS) Log.w(TAG, "$key advertise failed $status")
             }
         }
-        talkCallback = cb
-        runCatching { advertiser.startAdvertisingSet(params, data, null, null, null, (TALK_AIR_MS / 10).toInt(), 0, cb) }
-            .onFailure { Log.w(TAG, "talk advertise failed", it) }
+        extSets[key] = cb
+        runCatching { advertiser.startAdvertisingSet(params, data, null, null, null, (airMs / 10).toInt(), 0, cb) }
+            .onFailure { Log.w(TAG, "$key advertise failed", it) }
     }
 
     private fun heard(m: SeatMsg.Talk) {
@@ -457,12 +496,54 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         onTalk?.invoke(line)
     }
 
+    // ── 미니게임: 같은 칸 사람끼리 판을 열고 들어가 같은 문제를 각자 풀고 점수를 비교 ──
+
+    var game: SeatMsg.Game? = null    // 내 판 (없으면 null)
+        private set
+    private val games = HashMap<Int, Pair<SeatMsg.Game, Long>>()  // 폰 번호 → 그 폰의 판 상태, 본 시각
+
+    // 최근에 본 다른 폰들의 판 상태
+    private fun freshGames(): List<SeatMsg.Game> {
+        val now = SystemClock.elapsedRealtime()
+        games.values.removeAll { now - it.second > ROOM_MS }
+        return games.values.map { it.first }
+    }
+
+    // 남이 열고 아직 시작 전인 판
+    fun openRooms() = freshGames().filter { it.isHost && it.phase == SeatMsg.Game.OPEN }
+
+    // 이 판에 있는 다른 사람들 (방장 포함)
+    fun roomPeers(room: Int) = freshGames().filter { it.room == room }
+
+    fun hostGame(kind: MiniGame) = setGame(
+        SeatMsg.Game(me, myPeer(), SecureRandom().nextInt(), kind.ordinal, SecureRandom().nextInt(), SeatMsg.Game.OPEN, 0, listOf(me))
+    )
+
+    fun joinGame(host: SeatMsg.Game) = setGame(host.copy(from = me, player = myPeer(), phase = SeatMsg.Game.OPEN, score = 0, players = emptyList()))
+
+    fun updateGame(phase: Int, score: Int = 0) { game?.let { setGame(it.copy(phase = phase, score = score)) } }
+
+    fun leaveGame() { game = null; advertiseExt("game", null) }
+
+    private fun setGame(g: SeatMsg.Game) { game = g; advertiseExt("game", g) }
+
+    // 방장: 시작 전에는 내 판에 '들어갈게요' 하고 있는 사람들로 참가자 목록을 맞춤 (먼저 온 순서, 정원까지)
+    fun refreshRoom() {
+        val g = game ?: return
+        if (!g.isHost || g.phase != SeatMsg.Game.OPEN) return
+        val joining = freshGames().filter { it.room == g.room && it.players.isEmpty() && it.phase == SeatMsg.Game.OPEN }.map { it.from }
+        val players = (g.players.filter { it == me || it in joining } + joining.filter { it !in g.players })
+            .take(MiniGame.entries[g.kind].maxPlayers)
+        if (players != g.players) setGame(g.copy(players = players))
+    }
+
     companion object {
         private const val TAG = "BleSeatNetwork"
         const val TALK_CHARS = 60          // 한글 60자 = 180바이트라 광고 하나에 들어감
         const val TALK_AIR_MS = 20_000L    // 말 하나를 광고하는 시간 (BALANCED 스캔이 놓치지 않을 만큼)
         const val TALK_KEEP = 200
         const val SEEN_MS = 30_000L
+        const val ROOM_MS = 15_000L        // 판 광고가 이만큼 안 보이면 나간 것으로
         const val ACCEPT_TIMEOUT_MS = 20_000L
         const val SCANNED_LINGER_MS = 60_000L
         const val PREGNANT_FIRST_MS = 10_000L

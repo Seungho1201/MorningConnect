@@ -90,6 +90,7 @@ class SeatService : Service() {
     private fun notifyOffer(h: Handoff) {
         val store = store
         if (store.handoff != null) return  // 이미 자리를 주고받는 중
+        onOfferInApp?.let { it(h); return }  // 게임 화면이 떠 있으면 그 위에 바로 띄움
         val open = Intent(this, ReceiveActivity::class.java).putExtra(ReceiveActivity.EXTRA_HANDOFF, h.toJson().toString())
         post(
             this, h.id.hashCode(), "${h.seat.doorLabel(h.car)} 자리가 곧 비어요",
@@ -136,6 +137,9 @@ class SeatService : Service() {
         }
 
         val running get() = SeatNetwork.instance is BleSeatNetwork
+
+        // 알림 대신 화면 안에서 자리 알림을 받을 화면 (미니게임 중)
+        var onOfferInApp: ((Handoff) -> Unit)? = null
 
         // 넘겨주는 사람: 앱이 뒤에 있을 때 누가 '갈게요'를 눌렀다고 알림
         fun notifyMatched(context: Context) = post(

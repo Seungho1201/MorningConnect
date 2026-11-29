@@ -1,17 +1,13 @@
 package com.example.morningconnect
 
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isVisible
-import androidx.core.widget.TextViewCompat
 import com.example.morningconnect.BleSeatNetwork.TalkLine
 import com.example.morningconnect.databinding.ActivityTalkBinding
 import com.example.morningconnect.databinding.ItemTalkBinding
@@ -41,17 +37,6 @@ class TalkActivity : AppCompatActivity() {
 
         with(binding) {
             header.set("오픈톡", "") { finish() }
-            header.right.apply {
-                setBackgroundResource(R.drawable.pill)
-                setPadding(12.dp, 8.dp, 12.dp, 8.dp)
-                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_green, 0, 0, 0)
-                compoundDrawablePadding = 6.dp
-                setTextColor(getColor(R.color.ink))
-                setTypeface(null, Typeface.BOLD)
-                maxLines = 1
-                textSize = 13f
-                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
-            }
             people.setOnClickListener { showPeople() }
             send.setOnClickListener { say(input.text.toString()) }
             input.setOnEditorActionListener { _, action, _ ->
@@ -88,12 +73,7 @@ class TalkActivity : AppCompatActivity() {
         with(binding) {
             room.text = "${Line2.dirName(store.clock.dir)} · 같은 칸 ${nearby.size}명"
 
-            val left = store.stopsLeft()
-            val d = store.destination
-            header.right.isVisible = left != null && d != null
-            if (left != null && d != null) {
-                header.right.text = if (left == 0) "지금 내리세요" else "${Line2.at(d.station).name}까지 ${left}정거장"
-            }
+            header.showStopsLeft(store)
 
             present?.let { before ->
                 val here = Line2.at(store.clock.current()).name
@@ -204,9 +184,6 @@ class TalkActivity : AppCompatActivity() {
             .show()
     }
 }
-
-// 오픈톡 이름: 상의로 부름 ("남색 코트")
-private val Look.nick get() = this["상의"].label()
 
 // shortcut: 짧은 금칙어 목록으로만 가림. 우회 표현이 늘면 서버 필터로 바꿔야 함
 private val RUDE = listOf("씨발", "시발", "ㅅㅂ", "병신", "ㅂㅅ", "좆", "개새", "지랄", "닥쳐", "꺼져", "미친놈", "미친년")

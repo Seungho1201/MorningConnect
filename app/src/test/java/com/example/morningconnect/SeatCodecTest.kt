@@ -50,7 +50,7 @@ class SeatCodecTest {
     fun talk_roundTripsAndPacksNewestFirst() {
         val long = "가".repeat(BleSeatNetwork.TALK_CHARS)  // 한글 60자 = 180바이트
         val bytes = SeatCodec.encode(SeatMsg.Talk(3, peer, listOf(7 to long, 6 to "고마워요", 5 to "여기 자리 비어 있나요?")))
-        assertTrue("${bytes.size} bytes", bytes.size <= SeatCodec.TALK_MAX)
+        assertTrue("${bytes.size} bytes", bytes.size <= SeatCodec.EXT_MAX)
         val t = SeatCodec.decode(bytes) as SeatMsg.Talk
         assertEquals(look, t.sender.look)
         // 가장 긴 최근 말은 꼭 들어가고, 넘치는 옛말은 빠짐
@@ -58,6 +58,20 @@ class SeatCodecTest {
 
         val short = SeatCodec.decode(SeatCodec.encode(SeatMsg.Talk(3, peer, listOf(2 to "안녕 😀", 1 to "hi")))) as SeatMsg.Talk
         assertEquals(listOf(2 to "안녕 😀", 1 to "hi"), short.lines)
+    }
+
+    @Test
+    fun game_roundTripsWithFullRoom() {
+        val players = List(MiniGame.MAX_PLAYERS) { it * 1000 - 3 }
+        val m = SeatMsg.Game(-3, peer, 0x7abc0123, MiniGame.BASEBALL.ordinal, -9, SeatMsg.Game.DONE, MiniGame.FAIL, players)
+        val bytes = SeatCodec.encode(m)
+        assertTrue("${bytes.size} bytes", bytes.size <= SeatCodec.EXT_MAX)
+        val g = SeatCodec.decode(bytes) as SeatMsg.Game
+        assertEquals(m.copy(player = g.player), g)
+        assertEquals(look, g.player.look)
+        assertTrue(g.isHost)
+        // 모르는 게임 종류는 무시
+        assertNull(SeatCodec.decode(bytes.copyOf().also { it[2 + 1 + 4 + 7 + 4] = 9 }))
     }
 
     @Test

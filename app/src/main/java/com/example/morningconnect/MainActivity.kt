@@ -42,9 +42,8 @@ class MainActivity : AppCompatActivity() {
             look.setOnClickListener { open<LookActivity>() }
             photo.setOnClickListener { open<PhotoActivity>() }
             news.setOnClickListener { open<NewsActivity>() }
-            talk.setOnClickListener { onTalk() }
-            // 미니게임은 이번 구현 범위에서 제외
-            game.setOnClickListener { toast("준비 중인 기능이에요") }
+            talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
+            game.setOnClickListener { nearbyOnly("미니게임", "게임할") { open<GameActivity>() } }
             my.setOnClickListener { open<MyActivity>() }
             line.setOnClickListener { askDirection() }
             carCount.setOnClickListener { if (SeatService.running) toast("블루투스로 같은 칸 사람을 찾고 있어요") else askBle() }
@@ -131,12 +130,12 @@ class MainActivity : AppCompatActivity() {
         open<SendDownActivity>()
     }
 
-    // 오픈톡은 블루투스로 연결된 같은 칸 사람끼리만
-    private fun onTalk() {
+    // 오픈톡·미니게임은 블루투스로 연결된 같은 칸 사람끼리만
+    private fun nearbyOnly(name: String, verb: String, go: () -> Unit) {
         when {
-            SeatService.running -> open<TalkActivity>()
-            !SeatService.hasBle(this) -> toast("이 폰은 블루투스를 지원하지 않아 오픈톡을 쓸 수 없어요")
-            else -> { toast("블루투스를 켜야 같은 칸 사람과 대화할 수 있어요"); startBle() }
+            SeatService.running -> go()
+            !SeatService.hasBle(this) -> toast("이 폰은 블루투스를 지원하지 않아 ${name}을 쓸 수 없어요")
+            else -> { toast("블루투스를 켜야 같은 칸 사람과 $verb 수 있어요"); startBle() }
         }
     }
 

@@ -448,7 +448,7 @@
                 android:layout_height="84dp"
                 android:background="@drawable/circle_menu"
                 android:clickable="true"
-                android:contentDescription="미니게임 (준비 중)"
+                android:contentDescription="미니게임"
                 android:focusable="true"
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"

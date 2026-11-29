@@ -82,6 +82,13 @@
         <activity
             android:name=".TalkActivity"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 미니게임 -->
+        <activity android:name=".GameActivity" />
+        <!-- 미니게임 한 판 (돌려도 판이 이어지게) -->
+        <activity
+            android:name=".PlayActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
         <!-- 마이 -->
         <activity android:name=".MyActivity" />
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
@@ -15,6 +16,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.core.widget.TextViewCompat
 import com.example.morningconnect.databinding.ViewHeaderBinding
 import java.text.NumberFormat
 import java.util.Locale
@@ -63,6 +65,27 @@ fun ViewHeaderBinding.set(titleText: String, rightText: String? = null, onBack: 
 }
 
 // 알약 칩: 켜짐 = 검정 바탕 흰 굵은 글자, 꺼짐 = offBg 바탕 검정 글자
+// 헤더 오른쪽 알약: 초록 점 + "사당까지 4정거장". 하차역이 없으면 숨김
+fun ViewHeaderBinding.showStopsLeft(store: Store) {
+    right.apply {
+        if (background == null) {
+            setBackgroundResource(R.drawable.pill)
+            setPadding(12.dp, 8.dp, 12.dp, 8.dp)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_green, 0, 0, 0)
+            compoundDrawablePadding = 6.dp
+            setTextColor(context.getColor(R.color.ink))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            maxLines = 1
+            textSize = 13f
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+        val left = store.stopsLeft()
+        val d = store.destination
+        isVisible = left != null && d != null
+        if (left != null && d != null) text = if (left == 0) "지금 내리세요" else "${Line2.at(d.station).name}까지 ${left}정거장"
+    }
+}
+
 fun TextView.pillOn(on: Boolean, offBg: Int = R.drawable.pill) {
     isSelected = on
     setBackgroundResource(if (on) R.drawable.pill_on else offBg)
