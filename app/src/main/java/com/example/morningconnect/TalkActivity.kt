@@ -71,12 +71,12 @@ class TalkActivity : AppCompatActivity() {
         val nearby = n?.nearby().orEmpty().toSet()
         val store = store
         with(binding) {
-            room.text = "${Line2.dirName(store.clock.dir)} · 같은 칸 ${nearby.size}명"
+            room.text = "${Line.dirName(store.clock.dir)} · 같은 칸 ${nearby.size}명"
 
             header.showStopsLeft(store)
 
             present?.let { before ->
-                val here = Line2.at(store.clock.current()).name
+                val here = Line.at(store.clock.current()).name
                 (nearby - before).size.takeIf { it > 0 }?.let { notice("$here · ${it}명이 들어왔어요") }
                 (before - nearby).size.takeIf { it > 0 }?.let { notice("$here · ${it}명이 나갔어요") }
             }
@@ -166,7 +166,6 @@ class TalkActivity : AppCompatActivity() {
             .setPositiveButton("신고") { _, _ ->
                 net?.blocked?.add(line.from)
                 showAll()
-                toast("신고했어요")
             }
             .setNegativeButton("취소", null)
             .show()

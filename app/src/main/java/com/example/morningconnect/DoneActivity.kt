@@ -22,7 +22,7 @@ class DoneActivity : AppCompatActivity() {
         setScreen(binding.root)
 
         val giver = intent.getStringExtra(EXTRA_ROLE) != Role.RECEIVER.name
-        val station = Line2.at(intent.getIntExtra(EXTRA_STATION, 0)).name
+        val station = Line.at(intent.getIntExtra(EXTRA_STATION, 0)).name
         savedInstanceState?.let {
             rating = if (it.containsKey("rating")) it.getBoolean("rating") else null
             picked += it.getStringArrayList("tags").orEmpty()
@@ -74,8 +74,8 @@ class DoneActivity : AppCompatActivity() {
 
             good.setOnClickListener { rating = true; renderRating() }
             bad.setOnClickListener { rating = false; renderRating() }
-            ok.setOnClickListener { submit(); goHome(); finish() }
-            exchange.setOnClickListener { submit(); goHome(); open<MyActivity>(); finish() }
+            ok.setOnClickListener { goHome(); finish() }
+            exchange.setOnClickListener { goHome(); open<MyActivity>(); finish() }
         }
         renderRating()
     }
@@ -105,12 +105,6 @@ class DoneActivity : AppCompatActivity() {
             v.setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
             v.compoundDrawablesRelative[0]?.mutate()?.setTint(color)
         }
-    }
-
-    // 평가는 상대에게 전달할 값 (통신 층이 붙으면 함께 보냄). 지금은 고른 것만 확인
-    private fun submit() {
-        val r = rating ?: return
-        toast(if (r) "좋은 평가를 보냈어요" else "의견을 보냈어요")
     }
 
     companion object {

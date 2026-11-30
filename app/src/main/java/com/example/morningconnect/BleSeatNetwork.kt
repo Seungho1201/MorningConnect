@@ -94,8 +94,8 @@ object SeatCodec {
         when (m) {
             is SeatMsg.Presence -> {
                 b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer)
-                // 열차 위치: 출발역(7비트) + 내선이면 맨 위 비트, 출발 시각(초)
-                m.clock?.let { c -> b.put((c.origin or if (c.dir == Line2.INNER) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()) }
+                // 열차 위치: 출발역(7비트) + 소요산 방면이면 맨 위 비트, 출발 시각(초)
+                m.clock?.let { c -> b.put((c.origin or if (c.dir == Line.BACKWARD) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()) }
             }
             is SeatMsg.Offer -> {
                 b.put(OFFER).putInt(m.from).putInt(m.session)
@@ -137,15 +137,15 @@ object SeatCodec {
                     val peer = getPeer(b, from)
                     val clock = if (b.remaining() < 5) null else {
                         val v = b.get().toInt() and 0xFF
-                        require((v and 0x7F) < Line2.size)
-                        TrainClock(v and 0x7F, (b.int.toLong() and 0xFFFFFFFFL) * 1000, if (v and 0x80 != 0) Line2.INNER else Line2.OUTER)
+                        require((v and 0x7F) < Line.size)
+                        TrainClock(v and 0x7F, (b.int.toLong() and 0xFFFFFFFFL) * 1000, if (v and 0x80 != 0) Line.BACKWARD else Line.FORWARD)
                     }
                     SeatMsg.Presence(from, peer, clock)
                 }
                 OFFER -> {
                     val session = b.int
                     val dest = b.get().toInt()
-                    require(dest in 0 until Line2.size)
+                    require(dest in 0 until Line.size)
                     SeatMsg.Offer(from, session, dest, getPeer(b, from))
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))

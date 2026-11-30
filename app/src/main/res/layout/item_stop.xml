@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 홈 노선 카드의 역 한 줄: 세로 선 위의 점 + 이름 + 몇 정거장 (높이는 MainActivity.ROW_DP 와 같게) -->
+<!-- 홈 노선 카드의 역 한 줄: 세로 선 위의 점 + 이름 + 몇 정거장 뒤 (높이는 MainActivity.ROW_DP 와 같게) -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -19,7 +19,7 @@
         android:layout_width="6dp"
         android:layout_height="0dp"
         android:layout_marginStart="14dp"
-        android:background="@color/home_green"
+        android:background="@color/line_color"
         app:layout_constraintBottom_toTopOf="@id/mid"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -29,7 +29,7 @@
         android:layout_width="6dp"
         android:layout_height="0dp"
         android:layout_marginStart="14dp"
-        android:background="@color/home_green"
+        android:background="@color/line_color"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/mid" />
@@ -55,21 +55,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         tools:text="뚝섬" />
-
-    <TextView
-        android:id="@+id/roman"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/sub"
-        android:textSize="11sp"
-        app:layout_constraintBaseline_toBaselineOf="@id/name"
-        app:layout_constraintEnd_toStartOf="@id/left"
-        app:layout_constraintStart_toEndOf="@id/name"
-        tools:text="Ttukseom" />
 
     <TextView
         android:id="@+id/left"

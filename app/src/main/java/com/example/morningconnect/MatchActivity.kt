@@ -3,10 +3,7 @@ package com.example.morningconnect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.WindowManager
-import android.widget.EditText
-import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -34,7 +31,7 @@ fun distanceText(m: Double?) = when {
 }
 
 /**
- * 연결됐어요: 두 폰에 같은 색·번호를 띄워 서로 찾고,
+ * 연결됐어요: 두 폰에 같은 색을 띄워 서로 찾고,
  * 넘겨주는 사람은 하차 재확인 → 인증서(QR) 보여주기, 받는 사람은 인증서 스캔으로 인계를 확정한다.
  */
 class MatchActivity : AppCompatActivity() {
@@ -53,7 +50,7 @@ class MatchActivity : AppCompatActivity() {
 
     private val scan = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult
-        if (handoff.verify(text)) complete() else toast("이 연결의 인증서가 아니에요. 번호와 색을 확인해 주세요")
+        if (handoff.verify(text)) complete() else toast("이 연결의 인증서가 아니에요. 같은 색 화면인지 확인해 주세요")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,8 +64,6 @@ class MatchActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         binding.root.setBackgroundColor(handoff.color)
-        binding.number.text = handoff.number.toString()
-        binding.number.contentDescription = "번호 ${handoff.number}"
         val partner = handoff.partner!!
         binding.avatar.look = partner.look
         binding.partnerLook.text = partner.look.summary()
@@ -77,7 +72,6 @@ class MatchActivity : AppCompatActivity() {
 
         binding.cancel.setOnClickListener { askCancel() }
         binding.cert.setOnClickListener { if (handoff.role == Role.GIVER) showCertificate() else startScan() }
-        binding.certHint.setOnClickListener { if (handoff.role == Role.RECEIVER && handoff.stage == Stage.CONFIRMED) askNumber() }
         binding.step2.root.setOnClickListener { if (handoff.role == Role.GIVER && handoff.stage == Stage.MATCHED) confirmGetOff() }
         render()
     }
@@ -89,7 +83,7 @@ class MatchActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // 상대가 연결을 해제하면 이 화면을 닫고 홈으로
-        SeatService.onPartnerLeft = { toast("상대가 연결을 해제했어요"); goHome(); finish() }
+        SeatService.onPartnerLeft = { goHome(); finish() }
         if (store.handoff == null) { goHome(); finish(); return }  // 화면 밖에 있는 동안 해제됨
         // 받는 사람: 넘겨주는 사람의 하차 재확인을 기다림
         if (handoff.role == Role.RECEIVER && handoff.stage == Stage.MATCHED) {
@@ -118,7 +112,7 @@ class MatchActivity : AppCompatActivity() {
 
     private fun render() {
         val giver = handoff.role == Role.GIVER
-        val dest = Line2.at(handoff.destStation).name
+        val dest = Line.at(handoff.destStation).name
         val confirmed = handoff.stage == Stage.CONFIRMED
         if (giver) {
             step(binding.step1, 1, "상대가 자리 앞으로 오는 중", done = true, now = false)
@@ -133,7 +127,7 @@ class MatchActivity : AppCompatActivity() {
                 done = confirmed, now = !confirmed)
             step(binding.step3, 3, "인증서 스캔하고 앉기 → ${Store.TRANSFER}P 이동", done = false, now = confirmed)
             binding.cert.text = "인증서 스캔하기"
-            binding.certHint.text = if (confirmed) "스캔이 안 되나요? 번호로 확인하기" else "상대가 하차를 확인하면 스캔할 수 있어요"
+            binding.certHint.text = if (confirmed) "상대 폰의 인증서 QR을 비춰 주세요" else "상대가 하차를 확인하면 스캔할 수 있어요"
         }
         binding.cert.isEnabled = confirmed
     }
@@ -164,12 +158,11 @@ class MatchActivity : AppCompatActivity() {
     private fun confirmGetOff() {
         setStage(Stage.CONFIRMED)
         SeatNetwork.instance.confirmGetOff(handoff)
-        toast("${Line2.at(handoff.destStation).name}에서 내린다고 상대에게 알렸어요")
     }
 
     private fun showCertificate() {
         val d = DialogCertBinding.inflate(layoutInflater)
-        d.sub.text = "번호 ${handoff.number}"
+        d.sub.text = "상대가 이 QR을 스캔하면 끝나요"
         d.qr.setImageBitmap(BarcodeEncoder().encodeBitmap(handoff.certificate(), BarcodeFormat.QR_CODE, 720, 720))
         // 스캔이 잘 되게 화면을 가장 밝게
         val lp = window.attributes
@@ -202,32 +195,12 @@ class MatchActivity : AppCompatActivity() {
         )
     }
 
-    // 카메라를 못 쓸 때: 상대 화면의 번호로 확인
-    private fun askNumber() {
-        val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            hint = "상대 화면의 번호"
-            contentDescription = "상대 화면의 번호"
-        }
-        val box = FrameLayout(this).apply { setPadding(24.dp, 8.dp, 24.dp, 0); addView(input) }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("번호로 확인")
-            .setMessage("상대 폰에 크게 떠 있는 번호를 입력해 주세요")
-            .setView(box)
-            .setPositiveButton("확인") { _, _ ->
-                if (handoff.verifyNumber(input.text.toString())) complete() else toast("번호가 달라요. 같은 색 화면인지 확인해 주세요")
-            }
-            .setNegativeButton("취소", null)
-            .show()
-    }
-
     private fun askCancel() {
         MaterialAlertDialogBuilder(this)
             .setTitle("연결을 취소할까요?")
             .setMessage("약속을 지키지 않은 것으로 기록되어 신뢰도가 내려가요.")
             .setPositiveButton("취소하기") { _, _ ->
                 cancelMatch(this, handoff)
-                toast("연결을 취소했어요")
                 goHome()
                 finish()
             }

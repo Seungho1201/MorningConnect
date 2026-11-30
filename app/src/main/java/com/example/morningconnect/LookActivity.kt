@@ -40,7 +40,6 @@ class LookActivity : AppCompatActivity() {
         })
         binding.save.setOnClickListener {
             store.look = look
-            toast("오늘의 룩을 저장했어요")
             finish()
         }
 

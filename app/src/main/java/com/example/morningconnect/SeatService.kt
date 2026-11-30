@@ -105,7 +105,7 @@ class SeatService : Service() {
         val open = Intent(this, ReceiveActivity::class.java).putExtra(ReceiveActivity.EXTRA_HANDOFF, h.toJson().toString())
         post(
             this, h.id.hashCode(), "같은 칸 자리가 곧 비어요",
-            "${Line2.at(h.destStation).name}에서 내릴 예정이에요 · 눌러서 확인",
+            "${Line.at(h.destStation).name}에서 내릴 예정이에요 · 눌러서 확인",
             activity(this, h.id.hashCode(), open),
         )
     }

@@ -19,10 +19,10 @@ class SeatCodecTest {
 
     @Test
     fun offer_roundTrips() {
-        val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line2.size - 1, peer)) as SeatMsg.Offer
+        val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line.size - 1, peer)) as SeatMsg.Offer
         assertEquals(-5, m.from)
         assertEquals(0x7abc0123, m.session)
-        assertEquals(Line2.size - 1, m.dest)
+        assertEquals(Line.size - 1, m.dest)
         assertEquals(look, m.giver.look)
         assertEquals(41, m.giver.kept)
         assertEquals(43, m.giver.total)
@@ -43,10 +43,10 @@ class SeatCodecTest {
         val p = roundTrip(SeatMsg.Presence(9, peer)) as SeatMsg.Presence
         assertEquals(9, p.from); assertEquals(look, p.peer.look); assertNull(p.clock)
         // 열차 위치도 실어 보내 두 폰이 같은 역을 띄움 (출발 시각은 초 단위)
-        val c = roundTrip(SeatMsg.Presence(9, peer, TrainClock(Line2.size - 1, 1_796_000_123_456, Line2.INNER))) as SeatMsg.Presence
-        assertEquals(Line2.size - 1, c.clock!!.origin); assertEquals(Line2.INNER, c.clock!!.dir)
+        val c = roundTrip(SeatMsg.Presence(9, peer, TrainClock(Line.size - 1, 1_796_000_123_456, Line.BACKWARD))) as SeatMsg.Presence
+        assertEquals(Line.size - 1, c.clock!!.origin); assertEquals(Line.BACKWARD, c.clock!!.dir)
         assertEquals(1_796_000_123_000, c.clock!!.startedAt)
-        assertEquals(Line2.OUTER, (roundTrip(SeatMsg.Presence(9, peer, TrainClock(0, 1_796_000_000_000, Line2.OUTER))) as SeatMsg.Presence).clock!!.dir)
+        assertEquals(Line.FORWARD, (roundTrip(SeatMsg.Presence(9, peer, TrainClock(0, 1_796_000_000_000, Line.FORWARD))) as SeatMsg.Presence).clock!!.dir)
     }
 
     @Test

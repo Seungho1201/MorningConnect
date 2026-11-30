@@ -70,7 +70,7 @@ class SimulatedSeatNetwork(private val random: Random = Random.Default) : SeatNe
 
     // 받는 사람 쪽에 들어오는 새 자리 알림 (체험용)
     fun incoming(current: Int, dir: Int): Pair<Handoff, Peer> {
-        val dest = Line2.step(current, 2, dir)
+        val dest = Line.step(current, 2, dir)
         return Handoff.create(Role.RECEIVER, dest) to randomPeer()
     }
 

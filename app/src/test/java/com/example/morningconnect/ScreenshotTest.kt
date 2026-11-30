@@ -34,8 +34,8 @@ class ScreenshotTest {
         context = ApplicationProvider.getApplicationContext()
         val store = Store.get(context)
         val now = System.currentTimeMillis()
-        store.clock = TrainClock(Line2.indexOf("강남"), now - 10_000, Line2.OUTER)
-        store.destination = Destination(Line2.indexOf("사당"), 2, store.clock.arrivalAt(Line2.indexOf("사당"), now))
+        store.clock = TrainClock(Line.indexOf("서울역"), now - 10_000, Line.FORWARD)
+        store.destination = Destination(Line.indexOf("대방"), 2, store.clock.arrivalAt(Line.indexOf("대방"), now))
     }
 
     private inline fun <reified T : Activity> shot(name: String, intent: Intent? = null, crossinline prepare: (T) -> Unit = {}) {
@@ -56,7 +56,7 @@ class ScreenshotTest {
     @Test fun receive() = shot<ReceiveActivity>("03_receive")
 
     @Test fun match() {
-        val h = Handoff.create(Role.GIVER, Line2.indexOf("사당")).apply {
+        val h = Handoff.create(Role.GIVER, Line.indexOf("대방")).apply {
             stage = Stage.MATCHED
             partner = Peer(Look.DEFAULT.with("상의", Item(3, "코트")).with("하의", Item(0, "바지")).with("가방", Item(0, "백팩")), 42, 43)
         }

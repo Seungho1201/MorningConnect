@@ -117,7 +117,7 @@ class MainActivity : AppCompatActivity() {
             // 마이 페이지로 가는 메뉴는 임시로 숨김 (이 줄만 지우면 다시 보임)
             my.isVisible = false
             line.setOnClickListener { askDirection() }
-            carCount.setOnClickListener { if (SeatService.running) toast("블루투스로 같은 칸 사람을 찾고 있어요") else askBle() }
+            carCount.setOnClickListener { if (!SeatService.running) askBle() }
             menu.setItems(ringItems())
             menuBox.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) fitMenu(r - l, b - t)
@@ -161,7 +161,7 @@ class MainActivity : AppCompatActivity() {
         SeatService.onOfferInApp = { render() }  // 홈이 떠 있으면 알림 대신 링 위에 바로 띄움
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = { render() }  // 취소되면 바로 사라지게
         SendDown.onMatched = { render() }
-        SeatService.onPartnerLeft = { toast("상대가 연결을 해제했어요"); render() }
+        SeatService.onPartnerLeft = { render() }
         tick.run()
     }
 
@@ -190,12 +190,12 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val cur = clock.current(now)
         with(binding) {
-            lineName.text = "호선 ${Line2.dirName(clock.dir)}"
+            lineName.text = "호선 ${Line.dirName(clock.dir)}"
             // 곧 내려요를 알리고 기다리는 중: 가운데 버튼을 누르면 취소. 내릴 역을 지났거나 앱이 꺼졌다 켜졌으면 끝
             if (SendDown.waiting && store.stopsLeft(now) == null) SendDown.cancel(this@MainActivity)
             if (!SendDown.waiting && Handoff.fromJson(store.handoff)?.stage == Stage.WAITING) store.handoff = null
             val waiting = SendDown.waiting
-            // 연결되면 홈에 남아 링 메뉴를 모두 보여 줌. 같은 색·번호 화면은 가운데 버튼으로
+            // 연결되면 홈에 남아 링 메뉴를 모두 보여 줌. 같은 색 화면은 가운데 버튼으로
             val matched = Handoff.fromJson(store.handoff)?.takeIf { it.stage in listOf(Stage.MATCHED, Stage.CONFIRMED) }
             showMenus(matched != null)
             // 아이콘: 곧 내려요 ↓ · 알리는 중 없음 · 연결됨 링크
@@ -208,8 +208,8 @@ class MainActivity : AppCompatActivity() {
                         partnerLook.contentDescription = "상대 룩, ${l.summary()}"
                     }
                     centerTitle.text = "연결됐어요"
-                    centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else "번호 ${matched.number} · 눌러서 보기"
-                    center.contentDescription = "연결됐어요, 번호 ${matched.number}. 눌러서 서로 찾기, 3초 길게 누르면 연결 해제"
+                    centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else "눌러서 보기"
+                    center.contentDescription = "연결됐어요. 눌러서 서로 찾기, 3초 길게 누르면 연결 해제"
                 }
                 accepting != null -> {
                     centerTitle.text = "연결하는 중"
@@ -249,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                 destTitle.text = "하차역을 정해 주세요"
                 destLeft.text = "알림 받기"
             } else {
-                destTitle.text = "${Line2.at(d.station).name}에서 내려요"
+                destTitle.text = "${Line.at(d.station).name}에서 내려요"
                 destLeft.text = if (left == 0) "지금 내리세요" else "${left}정거장 남음"
             }
             dest.contentDescription = "${destTitle.text}, ${destLeft.text}"
@@ -338,7 +338,6 @@ class MainActivity : AppCompatActivity() {
         val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage in MatchActivity.ACTIVE } ?: return
         cancelMatch(this, h)
         binding.center.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        toast("연결을 해제했어요. 약속 불이행으로 신뢰도가 내려가요")
         render()
     }
 
@@ -448,7 +447,7 @@ class MainActivity : AppCompatActivity() {
         })
         MaterialAlertDialogBuilder(this)
             .setTitle("상대 룩")
-            .setMessage("이 옷차림의 분을 찾으세요. 두 폰에 같은 색과 번호 ${h.number}가 떠요.")
+            .setMessage("이 옷차림의 분을 찾으세요. 두 폰에 같은 색이 떠요.")
             .setView(box)
             .setPositiveButton("확인", null)
             .setNeutralButton("같은 색 화면") { _, _ -> open<MatchActivity>() }
@@ -467,7 +466,6 @@ class MainActivity : AppCompatActivity() {
             if (ok) {
                 h.stage = Stage.MATCHED
                 store.handoff = h.toJson()
-                toast("연결됐어요. 자리를 받으면 ${Store.TRANSFER}P가 상대에게 가요")
             } else toast("다른 분이 먼저 '갈게요'를 눌렀어요")
             render()
         }
@@ -495,22 +493,28 @@ class MainActivity : AppCompatActivity() {
     private fun fillStops(cur: Int, dir: Int, dest: Int?) = with(binding) {
         stopsFor = cur to dest
         picker.removeAllViews()
-        for (i in -1 until Line2.size - 1) {
-            val station = Line2.step(cur, i, dir)
-            val s = Line2.at(station)
+        val last = Line.ahead(cur, dir)  // 종점까지
+        for (i in -1..last) {
+            val station = Line.step(cur, i, dir)
+            val s = Line.at(station)
             val r = ItemStopBinding.inflate(layoutInflater, picker, true)
+            if (i == -1 && Line.ahead(cur, -dir) == 0) {
+                // 출발 종점이라 이전 역 없음: 자리만 차지 (세 줄 높이 유지)
+                r.dot.isInvisible = true; r.lineTop.isInvisible = true; r.lineBottom.isInvisible = true
+                r.root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                continue
+            }
             r.name.text = s.name
-            r.roman.text = s.roman
             r.lineTop.isInvisible = i == -1
-            r.lineBottom.isInvisible = i == Line2.size - 2
+            r.lineBottom.isInvisible = i == last
             r.left.text = when {
                 i == 0 && station == dest -> "지금 내리세요"
                 i == 0 -> "지금"
                 station == dest -> "내려요"
-                i > 0 -> "${i}정거장 · 약 ${TrainClock.minutesFor(i)}분"
+                i > 0 -> "${i}정거장"
                 else -> ""
             }
-            if (station == dest) r.left.setTextColor(getColor(R.color.home_green))
+            if (station == dest) r.left.setTextColor(getColor(R.color.ink))
             if (i == 0) {
                 r.root.updateLayoutParams { height = NOW_ROW_DP.dp }
                 r.dot.setBackgroundResource(R.drawable.station_now)
@@ -527,8 +531,9 @@ class MainActivity : AppCompatActivity() {
 
     // 내 위치 점: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지 (목록을 스크롤하면 같이 움직임)
     private fun placeTrain() = with(binding) {
-        val now = picker.getChildAt(1) ?: return@with
-        val next = picker.getChildAt(2) ?: return@with
+        val now = picker.getChildAt(1)
+        val next = picker.getChildAt(2)
+        if (now == null || next == null) { train.isInvisible = true; return@with }  // 종점: 다음 역 없음
         val a = now.top + now.height / 2f
         val b = next.top + next.height / 2f
         val y = a + (b - a) * store.clock.progress() - pickerScroll.scrollY
@@ -545,12 +550,11 @@ class MainActivity : AppCompatActivity() {
         }
         store.destination = Destination(station, store.alertBefore, clock.arrivalAt(station))
         ArrivalAlarm.schedule(this)
-        toast("${Line2.at(station).name}역 ${store.alertBefore}정거장 전에 알려 드릴게요")
         showPicker(false)
     }
 
     private fun askSetCurrent(station: Int) {
-        val name = Line2.at(station).name
+        val name = Line.at(station).name
         MaterialAlertDialogBuilder(this)
             .setTitle("지금 ${name}역인가요?")
             .setMessage("열차 위치를 ${name}역으로 맞출게요.")
@@ -567,7 +571,6 @@ class MainActivity : AppCompatActivity() {
         if (accepting != null) return  // '갈게요' 결과를 기다리는 중
         if (SendDown.waiting) {
             SendDown.cancel(this)
-            toast("알림을 취소했어요")
             render()
             return
         }
@@ -598,7 +601,7 @@ class MainActivity : AppCompatActivity() {
         val clock = store.clock
         val other = -clock.dir
         MaterialAlertDialogBuilder(this)
-            .setTitle("${Line2.dirName(other)}으로 바꿀까요?")
+            .setTitle("${Line.dirName(other)}으로 바꿀까요?")
             .setMessage("타고 있는 열차 방향을 바꾸면 하차역 설정이 지워져요.")
             .setPositiveButton("바꾸기") { _, _ ->
                 store.clock = TrainClock(clock.current(), System.currentTimeMillis(), other)

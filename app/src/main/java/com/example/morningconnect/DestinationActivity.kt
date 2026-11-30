@@ -24,7 +24,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 // 하차역 알림: 내릴 역과 알림 시점을 정하면 그때 알림(+이어폰 음성)을 보냄
 class DestinationActivity : AppCompatActivity() {
     private lateinit var binding: ActivityDestinationBinding
-    private var selected = -1          // 고른 역 (Line2 index)
+    private var selected = -1          // 고른 역 (Line index)
     private var alertBefore = 2
     private var rows = listOf<Int>()   // 화면에 보이는 역 (지금 역부터 진행 방향 순서)
 
@@ -85,8 +85,8 @@ class DestinationActivity : AppCompatActivity() {
         val clock = store.clock
         val cur = clock.current()
         val q = binding.search.text.toString().trim()
-        rows = (0 until Line2.size).map { Line2.step(cur, it, clock.dir) }
-            .filter { q.isEmpty() || Line2.at(it).name.contains(q) || Line2.at(it).roman.contains(q, ignoreCase = true) }
+        rows = (0..Line.ahead(cur, clock.dir)).map { Line.step(cur, it, clock.dir) }  // 종점까지
+            .filter { q.isEmpty() || Line.at(it).name.contains(q) || Line.at(it).roman.contains(q, ignoreCase = true) }
         adapter.notifyDataSetChanged()
         render()
     }
@@ -100,15 +100,15 @@ class DestinationActivity : AppCompatActivity() {
             (v as TextView).setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
             v.setTextColor(getColor(if (on) R.color.ink else R.color.sub))
         }
-        val name = if (selected >= 0) Line2.at(selected).name else "사당"
+        val name = if (selected >= 0) Line.at(selected).name else "사당"
         binding.voiceSub.text = "이어폰으로 \"곧 ${name}역이에요\""
         binding.set.isEnabled = selected >= 0
-        binding.set.text = if (selected >= 0) "${Line2.at(selected).name.josa("으로", "로")} 설정" else "내릴 역을 골라 주세요"
+        binding.set.text = if (selected >= 0) "${Line.at(selected).name.josa("으로", "로")} 설정" else "내릴 역을 골라 주세요"
     }
 
     private fun onSet() {
         val clock = store.clock
-        if (Line2.stopsBetween(clock.current(), selected, clock.dir) == 0) {
+        if (Line.stopsBetween(clock.current(), selected, clock.dir) == 0) {
             toast("지금 있는 역이에요")
             return
         }
@@ -127,20 +127,18 @@ class DestinationActivity : AppCompatActivity() {
         store.autoSuggest = binding.auto.isChecked
         store.destination = Destination(selected, alertBefore, clock.arrivalAt(selected))
         ArrivalAlarm.schedule(this)
-        toast("${Line2.at(selected).name}역 ${alertBefore}정거장 전에 알려 드릴게요")
         finish()
     }
 
     private fun clearDestination() {
         store.destination = null
         ArrivalAlarm.cancel(this)
-        toast("하차역 알림을 껐어요")
         finish()
     }
 
     // 역을 길게 누르면 지금 위치를 그 역으로 맞춤 (주변 탐지 대신 직접 보정)
     private fun askSetCurrent(station: Int) {
-        val name = Line2.at(station).name
+        val name = Line.at(station).name
         MaterialAlertDialogBuilder(this)
             .setTitle("지금 ${name}역인가요?")
             .setMessage("열차 위치를 ${name}역으로 맞출게요.")
@@ -167,12 +165,12 @@ class DestinationActivity : AppCompatActivity() {
             val b = ItemStationBinding.bind(holder.itemView)
             val station = rows[position]
             val clock = store.clock
-            val stops = Line2.stopsBetween(clock.current(), station, clock.dir)
+            val stops = Line.stopsBetween(clock.current(), station, clock.dir)
             val here = stops == 0
             val on = station == selected && !here
             val ctx = holder.itemView.context
 
-            b.name.text = Line2.at(station).name
+            b.name.text = Line.at(station).name
             b.name.setTypeface(null, if (here || on) Typeface.BOLD else Typeface.NORMAL)
             b.name.textSize = if (here || on) 19f else 17f
             b.row.setBackgroundResource(if (on) R.drawable.row_selected else 0)

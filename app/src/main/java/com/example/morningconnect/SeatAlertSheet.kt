@@ -12,8 +12,8 @@ fun AppCompatActivity.showSeatAlert(h: Handoff, onClose: () -> Unit) {
     val dialog = BottomSheetDialog(this).apply { setContentView(s.root) }
     val store = store
     val clock = store.clock
-    val stops = Line2.stopsBetween(clock.current(), h.destStation, clock.dir)
-    s.title.text = "${stops}정거장 뒤 ${Line2.at(h.destStation).name}에서\n자리가 비어요"
+    val stops = Line.stopsBetween(clock.current(), h.destStation, clock.dir).coerceAtLeast(0)
+    s.title.text = "${stops}정거장 뒤 ${Line.at(h.destStation).name}에서\n자리가 비어요"
     s.where.text = "넘겨주는 분: ${giver.look.summary()}"
     if (store.points < Store.TRANSFER) {
         s.go.isEnabled = false

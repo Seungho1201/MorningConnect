@@ -64,7 +64,7 @@
                 android:textColor="@color/sub"
                 android:textSize="14sp"
                 tools:targetApi="33"
-                tools:text="2호선 역 이름이에요" />
+                tools:text="1호선 역 이름이에요" />
 
             <LinearLayout
                 android:id="@+id/answerRow"

@@ -22,7 +22,7 @@
         android:layout_marginTop="4dp"
         android:textColor="@color/sub"
         android:textSize="14sp"
-        tools:text="번호 47 · 3-2 문 오른쪽" />
+        tools:text="상대가 이 QR을 스캔하면 끝나요" />
 
     <ImageView
         android:id="@+id/qr"

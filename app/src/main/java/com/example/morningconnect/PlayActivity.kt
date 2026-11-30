@@ -43,7 +43,7 @@ class PlayActivity : AppCompatActivity() {
     private var questions = emptyList<String>()
     private var q = 0
     private var station = 0
-    private var dir = Line2.OUTER
+    private var dir = Line.FORWARD
     private var secret = ""
     private val guesses = mutableListOf<String>()
 
@@ -143,7 +143,6 @@ class PlayActivity : AppCompatActivity() {
         val me = net.game ?: g
         val host = if (me.isHost) me else peers.find { it.isHost }
         if (host == null) {
-            toast("방장이 판을 닫았어요")
             finish()
             return
         }
@@ -222,12 +221,12 @@ class PlayActivity : AppCompatActivity() {
             MiniGame.CHOSUNG -> {
                 if (q >= questions.size) return end(score)
                 board(chosung(questions[q]), R.color.white, R.color.ink, 44f)
-                b.status.text = "맞힌 역 ${score}개 · 초성을 보고 2호선 역 이름을 쓰세요"
+                b.status.text = "맞힌 역 ${score}개 · 초성을 보고 1호선 역 이름을 쓰세요"
                 b.answer.hint = "역 이름"
             }
             MiniGame.STATIONS -> {
-                board("${Line2.at(station).name}\n다음 역은?", R.color.white, R.color.ink, 30f)
-                b.status.text = "${Line2.dirName(dir)} · 이어 말한 역 ${score}개"
+                board("${Line.at(station).name}\n다음 역은?", R.color.white, R.color.ink, 30f)
+                b.status.text = "${Line.dirName(dir)} · 이어 말한 역 ${score}개"
                 b.answer.hint = "다음 역 이름"
             }
             MiniGame.BASEBALL -> {
@@ -253,8 +252,8 @@ class PlayActivity : AppCompatActivity() {
                 score++; q++; question(); b.note.text = "정답! $a"
             } else b.note.text = "아니에요. 다시 써 보세요"
             MiniGame.STATIONS -> {
-                val next = Line2.step(station, 1, dir)
-                if (a == Line2.at(next).name) {
+                val next = nextStation()
+                if (a == Line.at(next).name) {
                     score++; station = next; question(); b.note.text = "정답!"
                 } else b.note.text = "아니에요. 다시 써 보세요"
             }
@@ -269,11 +268,17 @@ class PlayActivity : AppCompatActivity() {
         }
     }
 
+    // 역 이름 이어 말하기의 다음 역. 종점에 닿으면 반대 방향으로 돌아 나옴 (모든 폰이 같은 순서)
+    private fun nextStation(): Int {
+        if (Line.ahead(station, dir) == 0) dir = -dir
+        return Line.step(station, 1, dir)
+    }
+
     private fun skip() {
         if (stage != PLAYING || pausedAt != 0L) return
         val answer = when (kind) {
             MiniGame.CHOSUNG -> questions[q++]
-            MiniGame.STATIONS -> Line2.step(station, 1, dir).also { station = it }.let { Line2.at(it).name }
+            MiniGame.STATIONS -> nextStation().also { station = it }.let { Line.at(it).name }
             else -> return
         }
         question()

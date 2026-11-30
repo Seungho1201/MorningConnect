@@ -16,8 +16,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class LogicTest {
     private lateinit var context: Context
-    private val gangnam = Line2.indexOf("강남")
-    private val sadang = Line2.indexOf("사당")
+    private val seoul = Line.indexOf("서울역")
+    private val daebang = Line.indexOf("대방")
 
     @Before
     fun setUp() {
@@ -26,15 +26,30 @@ class LogicTest {
     }
 
     @Test
-    fun line2_outerLoopGoesGangnamToSadangInFourStops() {
-        assertEquals(43, Line2.size)
-        assertEquals(4, Line2.stopsBetween(gangnam, sadang, Line2.OUTER))
-        assertEquals("교대", Line2.at(Line2.step(gangnam, 1, Line2.OUTER)).name)
-        assertEquals("역삼", Line2.at(Line2.step(gangnam, -1, Line2.OUTER)).name)
-        // 내선은 반대 방향으로 한 바퀴 가까이 돈다
-        assertEquals(39, Line2.stopsBetween(gangnam, sadang, Line2.INNER))
-        // 순환선 끝(충정로)에서 시청으로 넘어감
-        assertEquals("시청", Line2.at(Line2.step(Line2.indexOf("충정로"), 1, Line2.OUTER)).name)
+    fun line1_seoulToDaebangInFourStops_stopsAtTerminals() {
+        assertEquals(62, Line.size)
+        assertEquals("소요산", Line.at(0).name); assertEquals("인천", Line.at(Line.size - 1).name)
+        assertEquals(4, Line.stopsBetween(seoul, daebang, Line.FORWARD))
+        assertEquals("남영", Line.at(Line.step(seoul, 1, Line.FORWARD)).name)
+        assertEquals("시청", Line.at(Line.step(seoul, -1, Line.FORWARD)).name)
+        // 소요산 방면에서 대방은 이미 지나온 역
+        assertEquals(-4, Line.stopsBetween(seoul, daebang, Line.BACKWARD))
+        assertEquals("인천 방면", Line.dirName(Line.FORWARD)); assertEquals("소요산 방면", Line.dirName(Line.BACKWARD))
+        // 종점에서는 더 가지 않음
+        val incheon = Line.indexOf("인천")
+        assertEquals(incheon, Line.step(incheon, 1, Line.FORWARD))
+        assertEquals(0, Line.ahead(incheon, Line.FORWARD))
+        assertEquals(incheon, Line.ahead(incheon, Line.BACKWARD))
+    }
+
+    @Test
+    fun store_trainTurnsBackAtTerminal() {
+        val store = Store.get(context)
+        val ms = TrainClock.MS_PER_STOP
+        // 동인천 → (1정거장) 인천 도착 → 한 정거장 시간 서 있음 → 소요산 방면으로 1정거장 가면 다시 동인천
+        store.clock = TrainClock(Line.indexOf("동인천"), System.currentTimeMillis() - 3 * ms - 1_000, Line.FORWARD)
+        assertEquals(Line.BACKWARD, store.clock.dir)
+        assertEquals("동인천", Line.at(store.clock.current()).name)
     }
 
     @Test
@@ -49,11 +64,13 @@ class LogicTest {
     @Test
     fun trainClock_movesOneStationPerInterval() {
         val start = 1_000_000L
-        val clock = TrainClock(gangnam, start, Line2.OUTER)
-        assertEquals(gangnam, clock.current(start))
-        assertEquals("교대", Line2.at(clock.current(start + TrainClock.MS_PER_STOP)).name)
-        assertEquals(sadang, clock.current(start + 4 * TrainClock.MS_PER_STOP + 1))
-        assertEquals(start + 4 * TrainClock.MS_PER_STOP, clock.arrivalAt(sadang, start))
+        val clock = TrainClock(seoul, start, Line.FORWARD)
+        assertEquals(seoul, clock.current(start))
+        assertEquals("남영", Line.at(clock.current(start + TrainClock.MS_PER_STOP)).name)
+        assertEquals(daebang, clock.current(start + 4 * TrainClock.MS_PER_STOP + 1))
+        assertEquals(start + 4 * TrainClock.MS_PER_STOP, clock.arrivalAt(daebang, start))
+        // 종점에 닿으면 거기서 멈춤
+        assertEquals(Line.indexOf("인천"), clock.current(start + 100 * TrainClock.MS_PER_STOP))
         assertEquals(0.5f, clock.progress(start + TrainClock.MS_PER_STOP / 2), 0.001f)
         assertEquals(8, TrainClock.minutesFor(4))
     }
@@ -74,8 +91,8 @@ class LogicTest {
         assertEquals(42, store.seatsGiven)
 
         val now = System.currentTimeMillis()
-        store.clock = TrainClock(gangnam, now, Line2.OUTER)
-        store.destination = Destination(sadang, 2, store.clock.arrivalAt(sadang, now))
+        store.clock = TrainClock(seoul, now, Line.FORWARD)
+        store.destination = Destination(daebang, 2, store.clock.arrivalAt(daebang, now))
         assertEquals(4, store.stopsLeft(now))
         // 도착 후 잠시 지나면 하차역은 지워진다
         assertNull(store.stopsLeft(now + 4 * TrainClock.MS_PER_STOP + Store.ARRIVED_GRACE_MS))
@@ -92,12 +109,11 @@ class LogicTest {
 
     @Test
     fun handoff_certificateVerifiesOnlyForSameSession() {
-        val h = Handoff.create(Role.GIVER, sadang)
+        val h = Handoff.create(Role.GIVER, daebang)
         assertTrue(h.verify(h.certificate()))
         assertTrue(h.number in 10..99)
-        assertTrue(h.verifyNumber(h.number.toString()))
 
-        val other = Handoff.create(Role.GIVER, sadang)
+        val other = Handoff.create(Role.GIVER, daebang)
         assertFalse(h.verify(other.certificate()))
         // 번호를 바꾼 위조 QR
         val parts = h.certificate().split(":")

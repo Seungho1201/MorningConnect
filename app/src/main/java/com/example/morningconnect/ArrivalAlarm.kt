@@ -44,8 +44,9 @@ object ArrivalAlarm {
         val store = context.store
         val dest = store.destination ?: return cancel(context)
         val clock = store.clock
-        val alertStation = Line2.step(dest.station, -dest.alertBefore, clock.dir)
-        val left = Line2.stopsBetween(clock.current(), dest.station, clock.dir)
+        val alertStation = Line.step(dest.station, -dest.alertBefore, clock.dir)
+        val left = Line.stopsBetween(clock.current(), dest.station, clock.dir)
+        if (left < 0) return cancel(context)  // 이미 지나온 역
         val now = System.currentTimeMillis()
         val at = if (left <= dest.alertBefore) now + 1_000 else clock.arrivalAt(alertStation, now)
 
@@ -118,7 +119,7 @@ class ArrivalReceiver : BroadcastReceiver() {
         }
         val left = store.stopsLeft() ?: return
         val dest = store.destination ?: return
-        val name = Line2.at(dest.station).name
+        val name = Line.at(dest.station).name
         ArrivalAlarm.notify(context, name, left, store.autoSuggest)
 
         // 뉴스 듣기는 하차역 알림이 오면 멈춤 (말하기 시작하면 이전 문장은 끊김)

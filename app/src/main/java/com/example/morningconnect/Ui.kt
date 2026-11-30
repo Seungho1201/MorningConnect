@@ -82,7 +82,7 @@ fun ViewHeaderBinding.showStopsLeft(store: Store) {
         val left = store.stopsLeft()
         val d = store.destination
         isVisible = left != null && d != null
-        if (left != null && d != null) text = if (left == 0) "지금 내리세요" else "${Line2.at(d.station).name}까지 ${left}정거장"
+        if (left != null && d != null) text = if (left == 0) "지금 내리세요" else "${Line.at(d.station).name}까지 ${left}정거장"
     }
 }
 

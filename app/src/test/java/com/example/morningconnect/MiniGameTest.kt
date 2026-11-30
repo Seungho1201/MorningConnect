@@ -11,17 +11,19 @@ class MiniGameTest {
     fun chosung_andSameInitialStationsCount() {
         assertEquals("ㄱㄴ", chosung("강남"))
         assertEquals("ㅅㅇㄷㅇㄱ", chosung("서울대입구"))
-        assertTrue(chosungCorrect("사당", "신당"))   // ㅅㄷ 둘 다 정답
-        assertTrue(chosungCorrect("강남", " 강남 "))
-        assertFalse(chosungCorrect("강남", "강변"))
-        assertFalse(chosungCorrect("강남", "가나"))   // 2호선 역이 아님
+        assertTrue(chosungCorrect("신길", "석계"))   // ㅅㄱ 둘 다 1호선 역이라 정답
+        assertTrue(chosungCorrect("구로", " 구로 "))
+        assertFalse(chosungCorrect("구로", "구일"))
+        assertFalse(chosungCorrect("구로", "가락"))   // 초성은 같지만 1호선 역이 아님
     }
 
     @Test
     fun sameSeed_sameQuestionsOnEveryPhone() {
         assertEquals(chosungQuestions(42), chosungQuestions(42))
-        assertEquals(Line2.size, chosungQuestions(42).toSet().size)
+        assertEquals(Line.size, chosungQuestions(42).toSet().size)
         assertEquals(stationsStart(7), stationsStart(7))
+        // 먼 종점 쪽으로 출발
+        repeat(20) { seed -> stationsStart(seed).let { (s, d) -> assertTrue(Line.ahead(s, d) >= Line.size / 2 - 1) } }
         assertEquals(reactionDelays(3), reactionDelays(3))
         assertTrue(reactionDelays(3).all { it in 1_500L until 4_000L })
         val secret = baseballSecret(5)

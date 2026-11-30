@@ -23,7 +23,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- 호선 · 방향 (누르면 외선/내선 바꾸기) -->
+        <!-- 호선 · 방향 (누르면 인천 방면/소요산 방면 바꾸기) -->
         <LinearLayout
             android:id="@+id/line"
             android:layout_width="wrap_content"
@@ -45,10 +45,10 @@
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:background="@drawable/circle"
-                android:backgroundTint="@color/home_green"
+                android:backgroundTint="@color/line_color"
                 android:gravity="center"
                 android:importantForAccessibility="no"
-                android:text="2"
+                android:text="1"
                 android:textColor="@color/white"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -62,7 +62,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textSize="20sp"
-                tools:text="호선 외선순환" />
+                tools:text="호선 인천 방면" />
         </LinearLayout>
 
         <!-- 같은 칸 인원 (주변 탐지는 시뮬레이션) -->
@@ -71,7 +71,7 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginEnd="16dp"
-            android:background="@drawable/pill_mint"
+            android:background="@drawable/pill_gray"
             android:drawablePadding="6dp"
             android:foreground="?attr/selectableItemBackground"
             android:gravity="center_vertical"
@@ -80,7 +80,7 @@
             android:textColor="@color/news_dark"
             android:textSize="15sp"
             app:drawableStartCompat="@drawable/ic_bluetooth"
-            app:drawableTint="@color/home_green"
+            app:drawableTint="@color/ink"
             app:layout_constraintBottom_toBottomOf="@id/line"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="@id/line"
@@ -121,7 +121,7 @@
                 android:gravity="center_vertical"
                 android:minHeight="32dp"
                 android:text="알림 설정 ›"
-                android:textColor="@color/home_green"
+                android:textColor="@color/ink"
                 android:textSize="13sp"
                 android:visibility="gone"
                 app:layout_constraintBottom_toBottomOf="@id/boardLabel"
@@ -189,7 +189,7 @@
                     android:layout_marginEnd="14dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_place"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     android:id="@+id/destTitle"
@@ -244,21 +244,21 @@
 
             <View
                 android:id="@+id/ring"
-                android:layout_width="326dp"
-                android:layout_height="326dp"
+                android:layout_width="322dp"
+                android:layout_height="322dp"
                 android:background="@drawable/ring_home"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
-            <!-- 가운데 버튼 뒤 빛: 호선 색으로 틴트 (지금은 2호선 초록. 다른 호선이면 이 틴트만 바꿈) -->
+            <!-- 가운데 버튼 뒤 빛: 호선 색으로 틴트 (지금은 1호선 남색 line_color) -->
             <View
                 android:id="@+id/halo"
                 android:layout_width="340dp"
                 android:layout_height="340dp"
                 android:background="@drawable/halo"
-                android:backgroundTint="@color/home_green"
+                android:backgroundTint="@color/line_color"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
@@ -291,7 +291,7 @@
                     android:layout_marginBottom="2dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_arrow_down"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     android:id="@+id/centerTitle"
@@ -319,7 +319,7 @@
                 android:layout_height="wrap_content"
                 android:importantForAccessibility="no"
                 android:visibility="invisible"
-                app:indicatorColor="@color/home_green_dark"
+                app:indicatorColor="@color/ink"
                 app:indicatorSize="184dp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
@@ -391,7 +391,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_chat"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -432,7 +432,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_dice"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -474,7 +474,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_shirt"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -515,7 +515,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_news"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -556,7 +556,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_camera"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -591,7 +591,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent">
 
-            <!-- 링 메뉴 버튼과 같은 모양 (흰 원 + 초록 테두리). 연결되면 셋 다 링의 아래쪽 칸으로 올라감 -->
+            <!-- 링 메뉴 버튼과 같은 모양 (흰 원 + 검은 테두리). 연결되면 셋 다 링의 아래쪽 칸으로 올라감 -->
             <LinearLayout
                 android:id="@+id/navPhoto"
                 android:layout_width="84dp"
@@ -610,7 +610,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_camera"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -647,7 +647,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_shirt"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"
@@ -685,7 +685,7 @@
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_news"
-                    app:tint="@color/home_green" />
+                    app:tint="@color/ink" />
 
                 <TextView
                     style="@style/Black"

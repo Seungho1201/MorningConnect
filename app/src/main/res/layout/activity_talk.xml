@@ -31,9 +31,9 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@drawable/box_line"
-            android:contentDescription="2호선"
+            android:contentDescription="1호선"
             android:gravity="center"
-            android:text="2"
+            android:text="1"
             android:textColor="@color/ink"
             android:textSize="18sp" />
 
@@ -51,7 +51,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textSize="15sp"
-                tools:text="외선순환 · 같은 칸 7명" />
+                tools:text="인천 방면 · 같은 칸 7명" />
 
             <TextView
                 android:layout_width="match_parent"

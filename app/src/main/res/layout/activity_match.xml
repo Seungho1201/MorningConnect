@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 연결됐어요: 같은 색·번호 화면으로 서로 찾기 + 진행 단계 + 인증서 -->
+<!-- 연결됐어요: 같은 색 화면으로 서로 찾기 + 진행 단계 + 인증서 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -61,22 +61,11 @@
                 android:textSize="18sp" />
 
             <TextView
-                android:id="@+id/number"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="serif"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:textSize="96sp"
-                android:textStyle="bold"
-                tools:text="47" />
-
-            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:text="두 폰에 같은 색과 번호가 떠요"
+                android:text="두 폰에 같은 색이 떠요"
                 android:textSize="15sp" />
 
             <!-- 상대와의 거리 (블루투스 신호 세기로 어림) -->

@@ -24,7 +24,7 @@ class Handoff(
     var stage: Stage = Stage.WAITING,
     var partner: Peer? = null,
 ) {
-    // 두 폰에 같은 색과 번호: 둘 다 같은 세션 id 에서 계산
+    // 두 폰에 같은 색: 둘 다 같은 세션 id 에서 계산 (번호는 화면에 안 띄우고 인증서 안에만)
     private val hash get() = id.hashCode().toLong() and 0x7fffffff
     val number get() = (10 + hash % 90).toInt()
     val color get() = MATCH_COLORS[((hash / 90) % MATCH_COLORS.size).toInt()]
@@ -38,7 +38,6 @@ class Handoff(
         return p[1] == id && p[2] == number.toString() && p[3] == sign("${p[1]}:${p[2]}")
     }
 
-    fun verifyNumber(input: String) = input.trim() == number.toString()
 
     private fun sign(msg: String): String {
         val mac = Mac.getInstance("HmacSHA256")

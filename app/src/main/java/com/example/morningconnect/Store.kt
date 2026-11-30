@@ -33,7 +33,7 @@ class Store private constructor(private val prefs: SharedPreferences) {
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             PointEntry(o.getLong("t"), o.getInt("a"), o.getString("l"))
-        }.sortedByDescending { it.at }
+        }.asReversed().sortedByDescending { it.at }  // 같은 시각이면 나중에 쌓인 것이 먼저
     }
 
     fun addPoints(amount: Int, label: String, at: Long = System.currentTimeMillis()) {
@@ -81,11 +81,21 @@ class Store private constructor(private val prefs: SharedPreferences) {
     var clock: TrainClock
         get() {
             if (!prefs.contains("startedAt")) prefs.edit { putLong("startedAt", System.currentTimeMillis()) }
-            return TrainClock(
-                prefs.getInt("origin", Line2.indexOf("강남")),
+            val saved = TrainClock(
+                prefs.getInt("origin", Line.indexOf("서울역")),
                 prefs.getLong("startedAt", 0),
-                prefs.getInt("dir", Line2.OUTER),
+                prefs.getInt("dir", Line.FORWARD),
             )
+            // 노선에 끝이 있어서, 종점에 닿으면 한 정거장 시간만큼 섰다가 반대 방향으로 돌아 나옴 (두 폰이 같은 계산)
+            var c = saved
+            val now = System.currentTimeMillis()
+            while (true) {
+                val leave = c.startedAt + (Line.ahead(c.origin, c.dir) + 1) * TrainClock.MS_PER_STOP
+                if (now < leave) break
+                c = TrainClock(Line.step(c.origin, Line.size, c.dir), leave, -c.dir)
+            }
+            if (c !== saved) clock = c
+            return c
         }
         set(value) = prefs.edit {
             putInt("origin", value.origin)
@@ -108,15 +118,16 @@ class Store private constructor(private val prefs: SharedPreferences) {
             }
         }
 
-    // 하차역까지 남은 정거장. 하차역이 없거나 이미 도착 시각이 지났으면 null (지난 하차역은 지움)
+    // 하차역까지 남은 정거장. 하차역이 없거나, 이미 도착 시각이 지났거나, 지나온 역이면 null (지난 하차역은 지움)
     fun stopsLeft(now: Long = System.currentTimeMillis()): Int? {
         val d = destination ?: return null
-        if (now >= d.arrivalAt + ARRIVED_GRACE_MS) {
+        val c = clock
+        val left = Line.stopsBetween(c.current(now), d.station, c.dir)
+        if (now >= d.arrivalAt + ARRIVED_GRACE_MS || left < 0) {
             destination = null
             return null
         }
-        val c = clock
-        return Line2.stopsBetween(c.current(now), d.station, c.dir)
+        return left
     }
 
     var alertBefore: Int

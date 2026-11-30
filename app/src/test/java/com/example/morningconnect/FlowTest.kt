@@ -3,7 +3,6 @@ package com.example.morningconnect
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
-import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ActivityScenario
@@ -26,7 +25,7 @@ import java.time.Duration
 class FlowTest {
     private lateinit var context: Context
     private lateinit var store: Store
-    private val sadang = Line2.indexOf("사당")
+    private val sadang = Line.indexOf("대방")  // 서울역에서 인천 방면 4정거장
 
     @Before
     fun setUp() {
@@ -35,7 +34,7 @@ class FlowTest {
         SendDown.cancel(context)
         store = Store.get(context)
         val now = System.currentTimeMillis()
-        store.clock = TrainClock(Line2.indexOf("강남"), now, Line2.OUTER)
+        store.clock = TrainClock(Line.indexOf("서울역"), now, Line.FORWARD)
         store.destination = Destination(sadang, 2, store.clock.arrivalAt(sadang, now))
     }
 
@@ -51,7 +50,7 @@ class FlowTest {
             assertEquals(Stage.WAITING, Handoff.fromJson(store.handoff)!!.stage)
             assertEquals("알리는 중", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
             idle(7)
-            // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼이 같은 색·번호 화면을 엶
+            // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼이 같은 색 화면을 엶
             assertNull(shadowOf(a).nextStartedActivity)
             assertEquals("연결됐어요", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
             assertTrue(a.findViewById<android.view.View>(R.id.partnerLook).isShown)
@@ -99,20 +98,17 @@ class FlowTest {
             assertEquals(Stage.CONFIRMED, Handoff.fromJson(store.handoff)!!.stage)
             assertTrue(a.findViewById<android.view.View>(R.id.cert).isEnabled)
 
-            // 카메라 대신 번호로 확인: 틀린 번호는 거절
-            a.findViewById<android.view.View>(R.id.certHint).performClick()
-            var d = latestDialog()
-            d.findEditText().setText("${(h.number % 89) + 10}")
-            d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            idle(1)
+            // 카메라로 상대 인증서 QR 스캔 (번호 입력은 없음): 다른 연결의 QR 은 거절
+            fun scan(text: String) {
+                a.findViewById<android.view.View>(R.id.cert).performClick()
+                val started = shadowOf(a).nextStartedActivityForResult
+                shadowOf(a).receiveResult(started.intent, android.app.Activity.RESULT_OK, android.content.Intent().putExtra("SCAN_RESULT", text))
+                idle(1)
+            }
+            scan(Handoff.create(Role.GIVER, sadang).certificate())
             assertEquals(Store.WELCOME_POINTS, store.points)
-
-            a.findViewById<android.view.View>(R.id.certHint).performClick()
-            d = latestDialog()
-            d.findEditText().setText(h.number.toString())
-            d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            idle(1)
-            assertEquals(DoneActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            scan(h.certificate())
+            assertTrue(generateSequence { shadowOf(a).nextStartedActivity }.any { it.component?.className == DoneActivity::class.java.name })
         }
         assertEquals(Store.WELCOME_POINTS - Store.TRANSFER, store.points)
         assertEquals(1, store.seatsReceived)
@@ -164,10 +160,10 @@ class FlowTest {
             assertNull(shadowOf(a).nextStartedActivity)
             val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
             assertTrue(a.findViewById<android.view.View>(R.id.pickerSettings).isShown)
-            assertEquals(Line2.size, picker.childCount)  // 이전 역부터 한 바퀴
+            assertEquals(Line.ahead(store.clock.current(), store.clock.dir) + 2, picker.childCount)  // 이전 역부터 종점까지
             picker.getChildAt(4).performClick()  // 이전·지금 다음으로 3정거장 뒤
             idle(1)
-            assertEquals(Line2.step(store.clock.current(), 3, store.clock.dir), store.destination!!.station)
+            assertEquals(Line.step(store.clock.current(), 3, store.clock.dir), store.destination!!.station)
             assertTrue(!a.findViewById<android.view.View>(R.id.pickerSettings).isShown)  // 접힘
         }
     }
@@ -283,14 +279,5 @@ class FlowTest {
             a.findViewById<android.view.View>(R.id.news).performClick()
             assertEquals(NewsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         }
-    }
-
-    private fun AlertDialog.findEditText(): EditText {
-        fun find(v: android.view.View): EditText? = when (v) {
-            is EditText -> v
-            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) }
-            else -> null
-        }
-        return find(window!!.decorView)!!
     }
 }
