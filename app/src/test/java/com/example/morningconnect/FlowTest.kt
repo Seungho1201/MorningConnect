@@ -54,7 +54,7 @@ class FlowTest {
             // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼이 같은 색·번호 화면을 엶
             assertNull(shadowOf(a).nextStartedActivity)
             assertEquals("연결됐어요", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
-            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             // 연결 애니메이션이 끝나면 버튼은 원래 크기, 메뉴는 제자리
             assertEquals(1f, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
             assertEquals(0f, a.findViewById<android.view.View>(R.id.game).translationX, 0.01f)
@@ -68,8 +68,7 @@ class FlowTest {
 
         ActivityScenario.launch(MatchActivity::class.java).onActivity { a ->
             assertTrue(!a.findViewById<android.view.View>(R.id.cert).isEnabled)
-            a.findViewById<android.view.View>(R.id.step2).performClick()
-            latestDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            a.findViewById<android.view.View>(R.id.step2).performClick()  // 묻는 창 없이 바로
             idle(1)
             assertEquals(Stage.CONFIRMED, Handoff.fromJson(store.handoff)!!.stage)
 
@@ -174,10 +173,33 @@ class FlowTest {
     }
 
     @Test
-    fun home_menuButtonOpensMy() {
+    fun home_bottomLookOpensLook_partnerLookShowsPartner() {
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
-            a.findViewById<android.view.View>(R.id.my).performClick()
-            assertEquals(MyActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)  // 연결 전에도 하단에
+            assertTrue(a.findViewById<android.view.View>(R.id.navPhoto).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.navNews).isShown)
+            a.findViewById<android.view.View>(R.id.look).performClick()
+            assertEquals(LookActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+        }
+        val partner = Look.DEFAULT.with("상의", Item(3, "코트"))
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; this.partner = Peer(partner, 1, 1) }.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            assertEquals(partner, a.findViewById<CharacterView>(R.id.partnerAvatar).look)
+            // 연결되면 하단 오늘의 룩은 링 자리로 (하단은 빈자리)
+            assertTrue(!a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.myLook).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.navNews).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.news).isShown)
+            a.findViewById<android.view.View>(R.id.partnerLook).performClick()
+            assertTrue(latestDialog().isShowing)
+        }
+    }
+
+    @Test
+    fun home_menuButtonHiddenForNow() {
+        // 마이 페이지로 가는 왼쪽 위 메뉴는 임시로 숨겨 둠
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            assertTrue(!a.findViewById<android.view.View>(R.id.my).isShown)
         }
     }
 
@@ -200,7 +222,7 @@ class FlowTest {
             c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
             idle(1)
             assertNull(shadowOf(a).nextStartedActivity)
-            assertTrue(!a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             assertTrue(!a.findViewById<android.view.View>(R.id.holdRing).isShown)
         }
         assertEquals(1, store.promisesTotal)  // 약속 불이행
@@ -224,14 +246,14 @@ class FlowTest {
     @Test
     fun home_ringMenusOnlyWhenConnected() {
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
-            assertTrue(!a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             assertTrue(!a.findViewById<android.view.View>(R.id.game).isShown)
             assertTrue(!a.findViewById<android.view.View>(R.id.ring).isShown)
             assertEquals(MainActivity.CENTER_BIG, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
         }
         store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
-            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             assertTrue(a.findViewById<android.view.View>(R.id.game).isShown)
             assertTrue(a.findViewById<android.view.View>(R.id.ring).isShown)
         }
@@ -254,12 +276,12 @@ class FlowTest {
             assertTrue(menu.offset > 40f)
             menu.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 168.0, 13 * 16L))
             idle(1)
-            assertEquals(0f, menu.offset % 72f, 0.01f) // 가까운 자리에 맞춰 멈춤
+            assertEquals(0f, menu.offset % 60f, 0.01f) // 가까운 자리에 맞춰 멈춤 (링 6칸)
             assertTrue(menu.offset != 0f)
 
             // 돌린 뒤에도 버튼을 누르면 해당 화면으로
-            a.findViewById<android.view.View>(R.id.look).performClick()
-            assertEquals(LookActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            a.findViewById<android.view.View>(R.id.news).performClick()
+            assertEquals(NewsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         }
     }
 

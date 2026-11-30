@@ -6,7 +6,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,6 +14,7 @@ import android.transition.ChangeBounds
 import android.transition.Fade
 import android.transition.TransitionManager
 import android.transition.TransitionSet
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -22,6 +22,8 @@ import android.view.animation.AnticipateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.ViewCompat
@@ -59,7 +61,6 @@ class MainActivity : AppCompatActivity() {
     private var menuFitted = false                       // 원형 메뉴 크기를 한 번 맞췄는지 (그다음부터는 부드럽게)
     private var stopsFor: Pair<Int, Int?>? = null       // 역 목록을 만든 (지금 역, 하차역). 바뀌면 다시 만듦
     private var menusShown: Boolean? = null
-    private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private var rotateActions: List<Int> = emptyList()
     private var disconnectAction: Int? = null
     private var holdStart = 0L                // 연결됐어요를 누르기 시작한 시각 (0 = 안 누름)
@@ -104,21 +105,20 @@ class MainActivity : AppCompatActivity() {
             center.setOnClickListener { if (held) held = false else onSendDown() }
             holdToDisconnect()
             look.setOnClickListener { open<LookActivity>() }
+            myLook.setOnClickListener { open<LookActivity>() }
+            partnerLook.setOnClickListener { showPartnerLook() }
             photo.setOnClickListener { open<PhotoActivity>() }
             news.setOnClickListener { open<NewsActivity>() }
+            navPhoto.setOnClickListener { open<PhotoActivity>() }
+            navNews.setOnClickListener { open<NewsActivity>() }
             talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
             game.setOnClickListener { nearbyOnly("미니게임", "게임할") { open<GameActivity>() } }
             my.setOnClickListener { open<MyActivity>() }
+            // 마이 페이지로 가는 메뉴는 임시로 숨김 (이 줄만 지우면 다시 보임)
+            my.isVisible = false
             line.setOnClickListener { askDirection() }
-            // 테스트용: 신뢰도·포인트 변화 없이 이 폰만 연결을 끊음 (상대 폰은 따로 눌러야 함)
-            testReset.setOnClickListener {
-                Handoff.fromJson(store.handoff)?.let { if (it.stage in MatchActivity.ACTIVE) SeatNetwork.instance.leave(it) else SeatNetwork.instance.end(it) }
-                SendDown.cancel(this@MainActivity)
-                toast("연결을 해제했어요 (테스트)")
-                render()
-            }
             carCount.setOnClickListener { if (SeatService.running) toast("블루투스로 같은 칸 사람을 찾고 있어요") else askBle() }
-            menu.setItems(listOf(look, talk, game, news, photo))
+            menu.setItems(ringItems())
             menuBox.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) fitMenu(r - l, b - t)
             }
@@ -201,9 +201,12 @@ class MainActivity : AppCompatActivity() {
             // 아이콘: 곧 내려요 ↓ · 알리는 중 없음 · 연결됨 링크
             centerIcon.isVisible = (!waiting && accepting == null) || matched != null
             centerIcon.setImageResource(if (matched != null) R.drawable.ic_link else R.drawable.ic_arrow_down)
-            testReset.isVisible = debuggable && (matched != null || waiting)
             when {
                 matched != null -> {
+                    matched.partner?.look?.let { l ->
+                        partnerAvatar.look = l
+                        partnerLook.contentDescription = "상대 룩, ${l.summary()}"
+                    }
                     centerTitle.text = "연결됐어요"
                     centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else "번호 ${matched.number} · 눌러서 보기"
                     center.contentDescription = "연결됐어요, 번호 ${matched.number}. 눌러서 서로 찾기, 3초 길게 누르면 연결 해제"
@@ -260,18 +263,23 @@ class MainActivity : AppCompatActivity() {
         if (menusShown == show) return@with
         val first = menusShown == null
         menusShown = show
-        val items = listOf(look, talk, game, news, photo)
-        (listOf(ring) + items).forEach { v ->
+        val items = ringItems()
+        val pairs = navPairs()
+        // 연결이 끝나면 링의 자리에서 하단으로 내려옴 (링을 숨기기 전에 자리를 잼)
+        val fromRing = if (!show && !first) pairs.map { (_, r) -> centerOnScreen(r) } else null
+        (listOf(ring) + items + pairs.map { it.first }).forEach { v ->
             v.animate().cancel()
             v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
-            v.isVisible = show
         }
+        (listOf(ring) + items).forEach { it.isVisible = show }
+        pairs.forEach { (bottom, _) -> bottom.isInvisible = show }  // 하단 자리는 비워 둔 채 (레이아웃이 튀지 않게)
         val scale = if (show) 1f else CENTER_BIG
         if (first) {
             center.scaleX = scale; center.scaleY = scale
         } else {
             center.animate().scaleX(scale).scaleY(scale).setDuration(450).setInterpolator(OvershootInterpolator(2f)).start()
             if (show) menu.doOnPreDraw { popOut(items) }
+            fromRing?.forEachIndexed { i, from -> moveFrom(pairs[i].first, from, menu.scaleX) }
         }
         // 드래그가 어려운 경우(화면 읽기 등)를 위한 돌리기 동작. 메뉴가 없으면 뺌
         rotateActions.forEach { ViewCompat.removeAccessibilityAction(menu, it) }
@@ -337,8 +345,36 @@ class MainActivity : AppCompatActivity() {
     private fun popOut(items: List<View>) = with(binding) {
         ring.scaleX = 0.6f; ring.scaleY = 0.6f; ring.alpha = 0f
         ring.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(450).setInterpolator(OvershootInterpolator(1.4f)).start()
-        // 각 메뉴를 조금씩 늦게 출발
-        items.forEachIndexed { i, v -> popFromCenter(v, i * 40L) }
+        // 각 메뉴를 조금씩 늦게 출발. 하단에 있던 메뉴(이곳 사진·오늘의 룩·뉴스)는 그 자리에서 링으로 올라옴
+        val fromBottom = navPairs().associate { (bottom, ringItem) -> ringItem to bottom }
+        items.forEachIndexed { i, v ->
+            val bottom = fromBottom[v]
+            if (bottom != null) moveFrom(v, centerOnScreen(bottom), 1f / menu.scaleX) else popFromCenter(v, i * 40L)
+        }
+    }
+
+    // 링 6칸 (맨 위부터 시계 방향). 아래쪽 세 칸은 하단 버튼과 같은 순서라 곧장 위로 올라감
+    private fun ringItems() = with(binding) { listOf(partnerLook, talk, news, myLook, photo, game) }
+
+    // 하단 버튼 ↔ 링 버튼
+    private fun navPairs() = with(binding) { listOf(look to myLook, navPhoto to photo, navNews to news) }
+
+    // 화면 위 가운데 좌표 (링의 크기·위치 조정까지 반영)
+    private fun centerOnScreen(v: View): FloatArray {
+        val p = IntArray(2).also(v::getLocationInWindow)
+        val s = if (v.parent == binding.menu) binding.menu.scaleX else 1f
+        return floatArrayOf(p[0] + v.width * s / 2, p[1] + v.height * s / 2)
+    }
+
+    // from(화면 좌표)에서 제자리로 통통 튀며 옮겨 옴. startScale: 출발할 때 크기 (자리마다 보이는 크기가 달라서)
+    private fun moveFrom(v: View, from: FloatArray, startScale: Float) {
+        val to = centerOnScreen(v)
+        val s = if (v.parent == binding.menu) binding.menu.scaleX else 1f
+        v.translationX = (from[0] - to[0]) / s
+        v.translationY = (from[1] - to[1]) / s
+        v.scaleX = startScale; v.scaleY = startScale
+        v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setStartDelay(0).setDuration(550).setInterpolator(OvershootInterpolator(1.6f)).start()
     }
 
     // 가운데 버튼 자리에서 시작해 제자리로 통통 튀어나옴 (링 메뉴 · 링 위 프로필 공통)
@@ -390,6 +426,33 @@ class MainActivity : AppCompatActivity() {
             override fun onViewDetachedFromWindow(v: View) = pulse.cancel()
         })
         return b.root
+    }
+
+    // 상대 룩: 연결된 상대의 옷차림을 크게 (서로 찾을 때)
+    private fun showPartnerLook() {
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage in MatchActivity.ACTIVE } ?: return
+        val p = h.partner ?: return
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24.dp, 8.dp, 24.dp, 0)
+        }
+        box.addView(CharacterView(this).apply { look = p.look; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            LinearLayout.LayoutParams(120.dp, 150.dp))
+        box.addView(TextView(this).apply {
+            text = p.look.summary()
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.ink))
+            setPadding(0, 12.dp, 0, 0)
+        })
+        MaterialAlertDialogBuilder(this)
+            .setTitle("상대 룩")
+            .setMessage("이 옷차림의 분을 찾으세요. 두 폰에 같은 색과 번호 ${h.number}가 떠요.")
+            .setView(box)
+            .setPositiveButton("확인", null)
+            .setNeutralButton("같은 색 화면") { _, _ -> open<MatchActivity>() }
+            .show()
     }
 
     // 링 위 프로필을 누르면 바로 '갈게요' (새 자리 알림 화면 없이). 가장 먼저 누른 한 명만 연결

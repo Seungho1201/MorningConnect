@@ -42,14 +42,7 @@ class MatchActivity : AppCompatActivity() {
     private lateinit var handoff: Handoff
     private val waits = mutableListOf<SeatNetwork.Cancel>()
     private var certDialog: AlertDialog? = null
-    private var confirmAsked = false
     private val ticker = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            checkArrival()
-            ticker.postDelayed(this, 5_000)
-        }
-    }
 
     private val distanceTick = object : Runnable {
         override fun run() {
@@ -72,7 +65,6 @@ class MatchActivity : AppCompatActivity() {
         setScreen(binding.root)
         // 서로 찾는 동안 화면이 꺼지지 않게
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        confirmAsked = savedInstanceState?.getBoolean("asked") ?: false
 
         binding.root.setBackgroundColor(handoff.color)
         binding.number.text = handoff.number.toString()
@@ -86,13 +78,12 @@ class MatchActivity : AppCompatActivity() {
         binding.cancel.setOnClickListener { askCancel() }
         binding.cert.setOnClickListener { if (handoff.role == Role.GIVER) showCertificate() else startScan() }
         binding.certHint.setOnClickListener { if (handoff.role == Role.RECEIVER && handoff.stage == Stage.CONFIRMED) askNumber() }
-        binding.step2.root.setOnClickListener { if (handoff.role == Role.GIVER && handoff.stage == Stage.MATCHED) askGetOff() }
+        binding.step2.root.setOnClickListener { if (handoff.role == Role.GIVER && handoff.stage == Stage.MATCHED) confirmGetOff() }
         render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean("asked", confirmAsked)
     }
 
     override fun onResume() {
@@ -107,7 +98,6 @@ class MatchActivity : AppCompatActivity() {
         if (handoff.role == Role.GIVER) {
             // 앱이 다시 켜졌어도 상대가 하차 재확인을 받을 수 있게 다시 알림
             if (handoff.stage == Stage.CONFIRMED) SeatNetwork.instance.confirmGetOff(handoff)
-            tick.run()
         }
         distanceTick.run()
     }
@@ -115,7 +105,6 @@ class MatchActivity : AppCompatActivity() {
     override fun onPause() {
         SeatService.onPartnerLeft = null
         waits.forEach { it.cancel() }; waits.clear()
-        ticker.removeCallbacks(tick)
         ticker.removeCallbacks(distanceTick)
         certDialog?.dismiss()
         super.onPause()
@@ -171,25 +160,11 @@ class MatchActivity : AppCompatActivity() {
             (action?.let { ", 눌러서 $it" } ?: "")
     }
 
-    // 넘겨주는 사람: 하차역 1정거장 전에 자동으로 하차 재확인
-    private fun checkArrival() {
-        if (handoff.stage != Stage.MATCHED || confirmAsked) return
-        val left = store.stopsLeft() ?: return
-        if (left <= 1) askGetOff()
-    }
-
-    private fun askGetOff() {
-        confirmAsked = true
-        val dest = Line2.at(handoff.destStation).name
-        MaterialAlertDialogBuilder(this)
-            .setTitle("곧 ${dest.josa("이에요", "예요")}")
-            .setMessage("${dest}에서 내리시나요? 확인하면 상대에게 알려요.")
-            .setPositiveButton("네, 내려요") { _, _ ->
-                setStage(Stage.CONFIRMED)
-                SeatNetwork.instance.confirmGetOff(handoff)
-            }
-            .setNegativeButton("아니요") { _, _ -> askCancel() }
-            .show()
+    // 넘겨주는 사람: '지금 확인'을 누르면 묻지 않고 바로 하차 재확인을 상대에게 알림 (자동으로 뜨는 창 없음)
+    private fun confirmGetOff() {
+        setStage(Stage.CONFIRMED)
+        SeatNetwork.instance.confirmGetOff(handoff)
+        toast("${Line2.at(handoff.destStation).name}에서 내린다고 상대에게 알렸어요")
     }
 
     private fun showCertificate() {
