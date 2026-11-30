@@ -92,12 +92,12 @@ class LogicTest {
 
     @Test
     fun handoff_certificateVerifiesOnlyForSameSession() {
-        val h = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, sadang, true)
+        val h = Handoff.create(Role.GIVER, sadang)
         assertTrue(h.verify(h.certificate()))
         assertTrue(h.number in 10..99)
         assertTrue(h.verifyNumber(h.number.toString()))
 
-        val other = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, sadang, true)
+        val other = Handoff.create(Role.GIVER, sadang)
         assertFalse(h.verify(other.certificate()))
         // 번호를 바꾼 위조 QR
         val parts = h.certificate().split(":")
@@ -106,8 +106,6 @@ class LogicTest {
 
         val restored = Handoff.fromJson(h.toJson())!!
         assertTrue(restored.verify(h.certificate()))
-        assertEquals("3-2 문 오른쪽", h.seat.doorLabel(3))
-        assertEquals("끝에서 두 번째 자리", h.seat.posLabel())
     }
 
     @Test

@@ -19,13 +19,10 @@ class SeatCodecTest {
 
     @Test
     fun offer_roundTrips() {
-        val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Seat(1, 2, 3), 10, Line2.size - 1, true, peer)) as SeatMsg.Offer
+        val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line2.size - 1, peer)) as SeatMsg.Offer
         assertEquals(-5, m.from)
         assertEquals(0x7abc0123, m.session)
-        assertEquals(Seat(1, 2, 3), m.seat)
-        assertEquals(10, m.car)
         assertEquals(Line2.size - 1, m.dest)
-        assertTrue(m.preg)
         assertEquals(look, m.giver.look)
         assertEquals(41, m.giver.kept)
         assertEquals(43, m.giver.total)
@@ -42,8 +39,14 @@ class SeatCodecTest {
         assertEquals(3, m.receiver); assertArrayEquals(secret, m.secret); assertTrue(m.confirmed)
 
         assertEquals(SeatMsg.Scanned(1, 2), roundTrip(SeatMsg.Scanned(1, 2)))
+        assertEquals(SeatMsg.Leave(1, 2), roundTrip(SeatMsg.Leave(1, 2)))
         val p = roundTrip(SeatMsg.Presence(9, peer)) as SeatMsg.Presence
-        assertEquals(9, p.from); assertEquals(look, p.peer.look)
+        assertEquals(9, p.from); assertEquals(look, p.peer.look); assertNull(p.clock)
+        // 열차 위치도 실어 보내 두 폰이 같은 역을 띄움 (출발 시각은 초 단위)
+        val c = roundTrip(SeatMsg.Presence(9, peer, TrainClock(Line2.size - 1, 1_796_000_123_456, Line2.INNER))) as SeatMsg.Presence
+        assertEquals(Line2.size - 1, c.clock!!.origin); assertEquals(Line2.INNER, c.clock!!.dir)
+        assertEquals(1_796_000_123_000, c.clock!!.startedAt)
+        assertEquals(Line2.OUTER, (roundTrip(SeatMsg.Presence(9, peer, TrainClock(0, 1_796_000_000_000, Line2.OUTER))) as SeatMsg.Presence).clock!!.dir)
     }
 
     @Test
@@ -92,8 +95,8 @@ class SeatCodecTest {
     @Test
     fun sessionAndSecret_matchOnBothPhones() {
         // 넘겨주는 사람의 세션 id·비밀값을 BLE로 받은 쪽이 똑같이 만들어야 같은 색·번호·인증서
-        val h = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, 25, false)
-        val other = Handoff(Handoff.sessionId(SeatCodec.session(h)), Role.RECEIVER, SeatCodec.hex(SeatCodec.bytes(h.secret)), h.seat, 3, 25, false)
+        val h = Handoff.create(Role.GIVER, 25)
+        val other = Handoff(Handoff.sessionId(SeatCodec.session(h)), Role.RECEIVER, SeatCodec.hex(SeatCodec.bytes(h.secret)), 25)
         assertEquals(h.id, other.id)
         assertEquals(h.number, other.number)
         assertEquals(h.color, other.color)
@@ -105,10 +108,10 @@ class SeatCodecTest {
         assertNull(SeatCodec.decode(byteArrayOf()))
         assertNull(SeatCodec.decode(byteArrayOf('X'.code.toByte(), 'Y'.code.toByte(), 0, 0, 0, 0, 1)))
         // 잘린 Offer
-        val offer = SeatCodec.encode(SeatMsg.Offer(1, 2, Seat(0, 0, 0), 3, 4, false, peer))
+        val offer = SeatCodec.encode(SeatMsg.Offer(1, 2, 4, peer))
         assertNull(SeatCodec.decode(offer.copyOf(offer.size - 3)))
-        // 범위를 벗어난 칸 번호
-        assertNull(SeatCodec.decode(offer.copyOf().also { it[12] = 99 }))
+        // 범위를 벗어난 역 번호
+        assertNull(SeatCodec.decode(offer.copyOf().also { it[11] = 99 }))
         // 모르는 종류
         assertNull(SeatCodec.decode(SeatCodec.MAGIC + byteArrayOf(42, 0, 0, 0, 1)))
     }

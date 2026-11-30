@@ -38,6 +38,9 @@ interface SeatNetwork {
     // 인계가 끝나거나 취소되면 알리던 것을 거둠
     fun end(handoff: Handoff) {}
 
+    // 연결된 뒤 해제: 상대 폰도 연결을 풀게 알림
+    fun leave(handoff: Handoff) {}
+
     fun interface Cancel { fun cancel() }
 
     companion object {
@@ -66,10 +69,9 @@ class SimulatedSeatNetwork(private val random: Random = Random.Default) : SeatNe
     override fun accept(handoff: Handoff, onResult: (Boolean) -> Unit) = later(600, 1_200) { onResult(true) }
 
     // 받는 사람 쪽에 들어오는 새 자리 알림 (체험용)
-    fun incoming(current: Int, dir: Int, car: Int): Pair<Handoff, Peer> {
-        val seat = Seat(random.nextInt(2), random.nextInt(3), random.nextInt(Seat.POSITIONS.size))
+    fun incoming(current: Int, dir: Int): Pair<Handoff, Peer> {
         val dest = Line2.step(current, 2, dir)
-        return Handoff.create(Role.RECEIVER, seat, car, dest, false) to randomPeer()
+        return Handoff.create(Role.RECEIVER, dest) to randomPeer()
     }
 
     private fun randomPeer(): Peer {

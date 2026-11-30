@@ -1,0 +1,29 @@
+package com.example.morningconnect
+
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
+
+// 앱 화면이 하나라도 보이면 블루투스를 쉬지 않고 찾음 (홈에 상대 알림이 바로 뜨게).
+// 화면 사이를 옮기거나 돌릴 때는 안 바뀌어서 스캔 재시작 제한(30초에 5번)에 걸리지 않음
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: Activity) { if (visible++ == 0) fast(true) }
+            override fun onActivityStopped(a: Activity) { if (--visible == 0 && !a.isChangingConfigurations) fast(false) }
+            override fun onActivityCreated(a: Activity, s: Bundle?) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, s: Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
+    }
+
+    private fun fast(on: Boolean) { (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = on }
+
+    companion object {
+        var visible = 0
+            private set
+    }
+}

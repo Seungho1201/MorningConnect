@@ -26,6 +26,20 @@ object ArrivalAlarm {
     const val ACTION_ALERT = "com.example.morningconnect.ARRIVAL_ALERT"
 
     // 하차역을 정하면 알림 시각 계산 후 예약. 이미 N정거장 안쪽이면 바로 알림
+    // 열차 위치를 바꾸면 하차역 도착 시각·알람도 다시 맞춤 (하차역이 지금 역이 되면 지움)
+    fun setClock(context: Context, clock: TrainClock) {
+        val store = context.store
+        store.clock = clock
+        val d = store.destination ?: return
+        if (d.station == clock.current()) {
+            store.destination = null
+            cancel(context)
+        } else {
+            store.destination = Destination(d.station, d.alertBefore, clock.arrivalAt(d.station))
+            schedule(context)
+        }
+    }
+
     fun schedule(context: Context) {
         val store = context.store
         val dest = store.destination ?: return cancel(context)
@@ -80,10 +94,11 @@ object ArrivalAlarm {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .setAutoCancel(true)
-        // '곧 내려요' 자동 제안: 알림에서 바로 같은 칸에 알리기 화면으로
+        // '곧 내려요' 자동 제안: 알림에서 누르면 홈을 열며 바로 같은 칸에 알림
         if (autoSuggest) {
             val send = PendingIntent.getActivity(
-                context, 2, Intent(context, SendDownActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                context, 2, Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_SEND_DOWN, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
             builder.addAction(R.drawable.ic_bolt, "곧 내려요 · 같은 칸에 알리기", send)

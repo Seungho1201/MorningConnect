@@ -2,8 +2,6 @@ package com.example.morningconnect
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -11,10 +9,8 @@ import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import androidx.constraintlayout.widget.ConstraintLayout
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * 원형 메뉴: 바깥 버튼들을 원을 따라 손가락으로 돌릴 수 있다.
@@ -38,21 +34,14 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     private var dragging = false
     private var anim: ValueAnimator? = null
 
-    // 블루투스로 찾은 근처 사람 (폰 번호). 가운데 버튼 둘레에 파란 점으로 고르게 띄움
-    var nearby: List<Int> = emptyList()
-        set(value) {
-            if (field != value) { field = value; invalidate() }
-        }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.nearby) }
-
-    // 링 위 바깥 버튼 사이(반 칸 어긋난 자리)에 띄우는 뷰 (자리를 넘기려는 사람). 메뉴를 돌리면 같이 돎
+    // 링 위 바깥 버튼 사이(반 칸 어긋난 자리)에 띄우는 뷰 (자리를 넘기려는 사람). 메뉴를 돌리면 같이 돎.
+    // 목록에서 빠진 뷰는 부르는 쪽이 지움 (사라지는 애니메이션이 끝난 뒤)
     private var badges: List<View> = emptyList()
 
     fun setBadges(views: List<View>) {
-        badges.forEach(::removeView)
         badges = views.take(slots.size)
         val ref = slots.first().item.layoutParams as LayoutParams
-        badges.forEach { v ->
+        badges.filter { it.parent == null }.forEach { v ->
             addView(v, (v.layoutParams as LayoutParams).apply { circleConstraint = ref.circleConstraint; circleRadius = ref.circleRadius })
         }
         apply()
@@ -140,20 +129,6 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
 
     override fun performClick() = super.performClick()
 
-    // 가운데 버튼(반지름 84dp)과 연한 띠(100dp) 사이라 바깥 버튼(142dp ± 42dp)과 겹치지 않음
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val dots = nearby.take(MAX_DOTS)
-        dots.forEachIndexed { i, _ ->
-            // 36°부터: 멈춰 있을 때 바깥 버튼(72° 간격) 사이 빈 곳
-            val a = Math.toRadians(36 + i * 360.0 / dots.size)
-            canvas.drawCircle(
-                width / 2f + DOT_ORBIT.dp * sin(a).toFloat(), height / 2f - DOT_ORBIT.dp * cos(a).toFloat(),
-                DOT_RADIUS.dp.toFloat(), dotPaint,
-            )
-        }
-    }
-
     // 관성 + 가장 가까운 자리로 맞춤
     private fun settle() {
         val target = Math.round((offset + velocity * 0.25f) / step) * step
@@ -180,11 +155,5 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     override fun onDetachedFromWindow() {
         anim?.cancel()
         super.onDetachedFromWindow()
-    }
-
-    companion object {
-        private const val DOT_ORBIT = 92
-        private const val DOT_RADIUS = 5
-        private const val MAX_DOTS = 40  // 둘레에 겹치지 않고 들어가는 만큼
     }
 }

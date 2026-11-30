@@ -32,6 +32,7 @@ class FlowTest {
     fun setUp() {
         Store.resetForTest()
         context = ApplicationProvider.getApplicationContext()
+        SendDown.cancel(context)
         store = Store.get(context)
         val now = System.currentTimeMillis()
         store.clock = TrainClock(Line2.indexOf("강남"), now, Line2.OUTER)
@@ -43,10 +44,22 @@ class FlowTest {
 
     @Test
     fun giver_notifyMatchConfirmShowCertificate_earns100() {
-        ActivityScenario.launch(SendDownActivity::class.java).onActivity { a ->
-            a.findViewById<android.view.View>(R.id.notify).performClick()
+        // 하차역을 정해 두면 홈의 곧 내려요를 누르자마자 같은 칸에 알림 (따로 화면 없음)
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            a.findViewById<android.view.View>(R.id.center).performClick()
+            assertNull(shadowOf(a).nextStartedActivity)
             assertEquals(Stage.WAITING, Handoff.fromJson(store.handoff)!!.stage)
+            assertEquals("알리는 중", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
             idle(7)
+            // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼이 같은 색·번호 화면을 엶
+            assertNull(shadowOf(a).nextStartedActivity)
+            assertEquals("연결됐어요", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
+            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            // 연결 애니메이션이 끝나면 버튼은 원래 크기, 메뉴는 제자리
+            assertEquals(1f, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
+            assertEquals(0f, a.findViewById<android.view.View>(R.id.game).translationX, 0.01f)
+            assertEquals(1f, a.findViewById<android.view.View>(R.id.game).alpha, 0.01f)
+            a.findViewById<android.view.View>(R.id.center).performClick()
             assertEquals(MatchActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         }
         val h = Handoff.fromJson(store.handoff)!!
@@ -77,7 +90,7 @@ class FlowTest {
         ActivityScenario.launch(ReceiveActivity::class.java).onActivity { a ->
             a.findViewById<android.view.View>(R.id.go).performClick()
             idle(2)
-            assertEquals(MatchActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertEquals(MainActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         }
         val h = Handoff.fromJson(store.handoff)!!
         assertEquals(Role.RECEIVER, h.role)
@@ -108,7 +121,7 @@ class FlowTest {
 
     @Test
     fun cancelAfterMatch_lowersTrust() {
-        store.handoff = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, sadang, false).apply {
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply {
             stage = Stage.MATCHED
             partner = Peer(Look.DEFAULT, 10, 10)
         }.toJson()
@@ -124,14 +137,23 @@ class FlowTest {
 
     @Test
     fun cancelWhileWaiting_keepsTrust() {
-        ActivityScenario.launch(SendDownActivity::class.java).onActivity { a ->
-            a.findViewById<android.view.View>(R.id.notify).performClick()
-            a.findViewById<android.view.View>(R.id.notify).performClick() // 알림 취소
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            a.findViewById<android.view.View>(R.id.center).performClick()
+            a.findViewById<android.view.View>(R.id.center).performClick() // 알림 취소
             idle(7)
             assertNull(shadowOf(a).nextStartedActivity)
+            assertEquals("곧 내려요", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
         }
         assertNull(store.handoff)
         assertEquals(0, store.promisesTotal)
+    }
+
+    @Test
+    fun arrivalAlarmAction_sendsRightAway() {
+        val intent = android.content.Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_SEND_DOWN, true)
+        ActivityScenario.launch<MainActivity>(intent).onActivity {
+            assertEquals(Stage.WAITING, Handoff.fromJson(store.handoff)!!.stage)
+        }
     }
 
     @Test
@@ -152,7 +174,64 @@ class FlowTest {
     }
 
     @Test
+    fun home_holdConnectedCenter3s_disconnects() {
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val c = a.findViewById<android.view.View>(R.id.center)
+            fun ev(action: Int) = android.view.MotionEvent.obtain(0, 0, action, c.width / 2f, c.height / 2f, 0)
+            // 짧게 누르면 그대로 연결 화면, 연결은 유지
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
+            idle(1)
+            assertEquals(MatchActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertTrue(store.handoff != null)
+            // 계속 누르고 있으면 해제, 손을 떼도 연결 화면이 안 열림
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
+            idle(4)
+            assertNull(store.handoff)
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
+            idle(1)
+            assertNull(shadowOf(a).nextStartedActivity)
+            assertTrue(!a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.holdRing).isShown)
+        }
+        assertEquals(1, store.promisesTotal)  // 약속 불이행
+        assertEquals(0, store.trust)
+    }
+
+    @Test
+    fun home_centerShrinksWhilePressed() {
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val c = a.findViewById<android.view.View>(R.id.center)
+            fun ev(action: Int) = android.view.MotionEvent.obtain(0, 0, action, c.width / 2f, c.height / 2f, 0)
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
+            idle(1)
+            assertEquals(MainActivity.CENTER_BIG * MainActivity.PRESSED, c.scaleX, 0.01f)
+            c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_CANCEL))
+            idle(1)
+            assertEquals(MainActivity.CENTER_BIG, c.scaleX, 0.01f)
+        }
+    }
+
+    @Test
+    fun home_ringMenusOnlyWhenConnected() {
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            assertTrue(!a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.game).isShown)
+            assertTrue(!a.findViewById<android.view.View>(R.id.ring).isShown)
+            assertEquals(MainActivity.CENTER_BIG, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
+        }
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.game).isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.ring).isShown)
+        }
+    }
+
+    @Test
     fun home_dragRotatesMenuAndSnaps_tapStillWorks() {
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             idle(1)
             val menu = a.findViewById<OrbitMenu>(R.id.menu)

@@ -145,17 +145,7 @@ class DestinationActivity : AppCompatActivity() {
             .setTitle("지금 ${name}역인가요?")
             .setMessage("열차 위치를 ${name}역으로 맞출게요.")
             .setPositiveButton("맞추기") { _, _ ->
-                val store = store
-                store.clock = TrainClock(station, System.currentTimeMillis(), store.clock.dir)
-                store.destination?.let { d ->
-                    if (d.station == station) {
-                        store.destination = null
-                        ArrivalAlarm.cancel(this)
-                    } else {
-                        store.destination = Destination(d.station, d.alertBefore, store.clock.arrivalAt(d.station))
-                        ArrivalAlarm.schedule(this)
-                    }
-                }
+                ArrivalAlarm.setClock(this, TrainClock(station, System.currentTimeMillis(), store.clock.dir))
                 if (selected == station) selected = -1
                 filter()
             }

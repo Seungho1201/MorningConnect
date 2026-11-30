@@ -40,6 +40,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -59,7 +60,6 @@
             </intent-filter>
         </activity>
         <!-- 곧 내려요 알림 (넘겨주는 사람) -->
-        <activity android:name=".SendDownActivity" />
         <!-- 새 자리 알림 (받는 사람) -->
         <activity
             android:name=".ReceiveActivity"

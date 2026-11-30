@@ -30,13 +30,13 @@ class SizeTest {
         val now = System.currentTimeMillis()
         store.clock = TrainClock(Line2.indexOf("강남"), now - 10_000, Line2.OUTER)
         store.destination = Destination(Line2.indexOf("사당"), 2, store.clock.arrivalAt(Line2.indexOf("사당"), now))
-        store.handoff = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, Line2.indexOf("사당"), true).apply {
+        store.handoff = Handoff.create(Role.GIVER, Line2.indexOf("사당")).apply {
             stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 42, 43)
         }.toJson()
     }
 
     private fun all(tag: String) {
-        shot<MainActivity>("$tag-main"); shot<SendDownActivity>("$tag-send"); shot<ReceiveActivity>("$tag-receive")
+        shot<MainActivity>("$tag-main"); shot<ReceiveActivity>("$tag-receive")
         shot<MatchActivity>("$tag-match"); shot<DestinationActivity>("$tag-dest"); shot<LookActivity>("$tag-look")
         shot<MyActivity>("$tag-my"); shot<DoneActivity>("$tag-done"); shot<NewsActivity>("$tag-news"); shot<PhotoActivity>("$tag-photo")
     }

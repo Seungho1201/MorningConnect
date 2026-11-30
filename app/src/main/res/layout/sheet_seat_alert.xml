@@ -66,15 +66,7 @@
             android:layout_marginTop="4dp"
             android:textColor="@color/sub"
             android:textSize="14sp"
-            tools:text="3-2 문 오른쪽 · 가운데 자리" />
-
-        <com.example.morningconnect.SeatMapView
-            android:id="@+id/seatMap"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/box_bg"
-            android:padding="12dp" />
+            tools:text="넘겨주는 분: 검정 패딩 · 청바지 · 흰 운동화" />
 
         <LinearLayout
             android:layout_width="match_parent"

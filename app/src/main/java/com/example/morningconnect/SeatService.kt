@@ -63,6 +63,7 @@ class SeatService : Service() {
         }
         net.onOffer = ::notifyOffer
         net.onTaken = { id -> getSystemService(NotificationManager::class.java).cancel(TAG, id.hashCode()) }
+        net.onLeft = ::partnerLeft
         SeatNetwork.instance = net
         return START_NOT_STICKY
     }
@@ -86,6 +87,16 @@ class SeatService : Service() {
         )
         .build()
 
+    // 연결된 상대가 해제함: 이 폰도 연결을 풂 (해제한 쪽만 약속 불이행). 지금 연결 상대가 보낸 것만 믿음
+    private fun partnerLeft(from: Int, session: String) {
+        val store = store
+        val h = Handoff.fromJson(store.handoff) ?: return
+        if (h.id != session || h.stage !in MatchActivity.ACTIVE || h.partner?.device != from) return
+        store.handoff = null
+        onPartnerLeft?.let { it(); return }
+        post(this, ONGOING_ID + 2, "상대가 연결을 해제했어요", "자리 인계가 취소됐어요", activity(this, 13, Intent(this, MainActivity::class.java)))
+    }
+
     // 받는 사람: 같은 칸 사람이 '곧 내려요'를 알렸을 때
     private fun notifyOffer(h: Handoff) {
         val store = store
@@ -93,7 +104,7 @@ class SeatService : Service() {
         onOfferInApp?.let { it(h); return }  // 게임 화면이 떠 있으면 그 위에 바로 띄움
         val open = Intent(this, ReceiveActivity::class.java).putExtra(ReceiveActivity.EXTRA_HANDOFF, h.toJson().toString())
         post(
-            this, h.id.hashCode(), "${h.seat.doorLabel(h.car)} 자리가 곧 비어요",
+            this, h.id.hashCode(), "같은 칸 자리가 곧 비어요",
             "${Line2.at(h.destStation).name}에서 내릴 예정이에요 · 눌러서 확인",
             activity(this, h.id.hashCode(), open),
         )
@@ -141,10 +152,13 @@ class SeatService : Service() {
         // 알림 대신 화면 안에서 자리 알림을 받을 화면 (미니게임 중)
         var onOfferInApp: ((Handoff) -> Unit)? = null
 
+        // 앱이 떠 있을 때 상대가 연결을 해제하면 (알림 대신 화면에서 바로)
+        var onPartnerLeft: (() -> Unit)? = null
+
         // 넘겨주는 사람: 앱이 뒤에 있을 때 누가 '갈게요'를 눌렀다고 알림
         fun notifyMatched(context: Context) = post(
             context, ONGOING_ID + 1, "연결됐어요", "상대가 자리 앞으로 오고 있어요 · 눌러서 서로 찾기",
-            activity(context, 12, Intent(context, MatchActivity::class.java)),
+            activity(context, 12, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)),
         )
 
         private fun post(context: Context, id: Int, title: String, text: String, open: PendingIntent) {
@@ -178,4 +192,42 @@ class SeatService : Service() {
             return id
         }
     }
+}
+
+// 곧 내려요 (넘겨주는 사람): 같은 칸에 알리고 '갈게요'를 기다림. 홈을 떠나도 계속 기다리고, 앱이 꺼지면 끝
+object SendDown {
+    private var pending: SeatNetwork.Cancel? = null
+    var onMatched: (() -> Unit)? = null  // 홈이 떠 있으면 바로 연결 화면으로 (아니면 알림)
+    val waiting get() = pending != null
+
+    fun start(context: Context) {
+        val app = context.applicationContext
+        val store = app.store
+        val d = store.destination ?: return
+        val h = Handoff.create(Role.GIVER, d.station)
+        store.handoff = h.toJson()
+        pending = SeatNetwork.instance.broadcast(h) { peer ->
+            // 가장 먼저 '갈게요'를 누른 사람과 연결
+            pending = null
+            h.partner = peer
+            h.stage = Stage.MATCHED
+            store.handoff = h.toJson()
+            onMatched?.invoke() ?: SeatService.notifyMatched(app)
+        }
+    }
+
+    // 아직 아무도 수락하지 않았으니 신뢰도 영향 없음
+    fun cancel(context: Context) {
+        pending?.cancel()
+        pending = null
+        context.store.handoff = null
+    }
+}
+
+// 연결 후 해제: 약속을 어긴 것으로 기록(신뢰도 하락)하고 이 연결로 내던 광고를 멈춤 (연결 화면 '취소' · 홈 3초 누르기 공통)
+fun cancelMatch(context: Context, h: Handoff) {
+    context.store.breakPromise()
+    SeatNetwork.instance.leave(h)
+    h.stage = Stage.CANCELLED
+    context.store.handoff = null
 }

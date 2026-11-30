@@ -14,7 +14,7 @@ class Destination(val station: Int, val alertBefore: Int, val arrivalAt: Long)
 
 /**
  * 앱 데이터 저장소 (SharedPreferences).
- * 포인트·신뢰도·내역, 오늘의 룩, 하차역, 열차 위치, 임산부 인증, 쿠폰을 기기에 저장한다.
+ * 포인트·신뢰도·내역, 오늘의 룩, 하차역, 열차 위치, 쿠폰을 기기에 저장한다.
  */
 class Store private constructor(private val prefs: SharedPreferences) {
 
@@ -93,10 +93,6 @@ class Store private constructor(private val prefs: SharedPreferences) {
             putInt("dir", value.dir)
         }
 
-    var car: Int
-        get() = prefs.getInt("car", 3)
-        set(value) = prefs.edit { putInt("car", value) }
-
     // ---------- 하차역 ----------
     var destination: Destination?
         get() {
@@ -134,15 +130,6 @@ class Store private constructor(private val prefs: SharedPreferences) {
     var autoSuggest: Boolean
         get() = prefs.getBoolean("autoSuggest", false)
         set(value) = prefs.edit { putBoolean("autoSuggest", value) }
-
-    // ---------- 임산부 ----------
-    var pregnantVerified: Boolean
-        get() = prefs.getBoolean("pregnant", false)
-        set(value) = prefs.edit { putBoolean("pregnant", value) }
-
-    var pregnantPriority: Boolean
-        get() = prefs.getBoolean("pregnantPriority", true)
-        set(value) = prefs.edit { putBoolean("pregnantPriority", value) }
 
     // ---------- 쿠폰 ----------
     fun coupons(): List<JSONObject> {

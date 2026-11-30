@@ -13,14 +13,8 @@ fun AppCompatActivity.showSeatAlert(h: Handoff, onClose: () -> Unit) {
     val store = store
     val clock = store.clock
     val stops = Line2.stopsBetween(clock.current(), h.destStation, clock.dir)
-    val door = h.seat.doorLabel(h.car)
     s.title.text = "${stops}정거장 뒤 ${Line2.at(h.destStation).name}에서\n자리가 비어요"
-    s.where.text = "$door · ${h.seat.posLabel()}"
-    s.seatMap.label = null
-    s.seatMap.dashedAisle = false
-    s.seatMap.aisleText = "통로"
-    s.seatMap.select(h.seat.row, h.seat.bench)
-    s.seatMap.contentDescription = "좌석 배치도. ${s.where.text}"
+    s.where.text = "넘겨주는 분: ${giver.look.summary()}"
     if (store.points < Store.TRANSFER) {
         s.go.isEnabled = false
         s.go.text = "포인트 부족"
@@ -45,7 +39,7 @@ fun AppCompatActivity.showSeatAlert(h: Handoff, onClose: () -> Unit) {
             s.going.isVisible = true
             s.color.background = roundBox(h.color, 18, getColor(R.color.ink), 2)
             val nick = giver.look.nick
-            s.goingText.text = "같은 색 화면을 든 '$nick'${nick.josa("을", "를").removePrefix(nick)} 찾아 $door 자리 앞으로 가세요"
+            s.goingText.text = "같은 색 화면을 든 '$nick'${nick.josa("을", "를").removePrefix(nick)} 찾아 가세요"
         }
     }
     s.cert.setOnClickListener { dialog.dismiss(); open<MatchActivity>() }

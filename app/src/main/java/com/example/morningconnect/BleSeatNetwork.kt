@@ -35,12 +35,9 @@ sealed class SeatMsg {
     abstract val from: Int   // 보낸 폰의 앱 안 번호 (블루투스 주소는 자꾸 바뀌어서 따로 둠)
 
     // 평소: 나 여기 있어요 + 룩 (오픈톡 참여자 이름용)
-    class Presence(override val from: Int, val peer: Peer) : SeatMsg()
+    class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
 
-    class Offer(
-        override val from: Int, val session: Int, val seat: Seat, val car: Int, val dest: Int,
-        val preg: Boolean, val giver: Peer,
-    ) : SeatMsg()
+    class Offer(override val from: Int, val session: Int, val dest: Int, val giver: Peer) : SeatMsg()
 
     class Accept(override val from: Int, val session: Int, val receiver: Peer) : SeatMsg()
 
@@ -49,6 +46,9 @@ sealed class SeatMsg {
     ) : SeatMsg()
 
     data class Scanned(override val from: Int, val session: Int) : SeatMsg()
+
+    // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
+    data class Leave(override val from: Int, val session: Int) : SeatMsg()
 
     // 오픈톡: (번호, 내용) 최근 것부터. 받는 쪽은 (보낸 폰, 번호)로 중복을 거름
     class Talk(override val from: Int, val sender: Peer, val lines: List<Pair<Int, String>>) : SeatMsg()
@@ -87,21 +87,26 @@ object SeatCodec {
     private const val SCANNED: Byte = 4
     private const val TALK: Byte = 5
     private const val GAME: Byte = 6
+    private const val LEAVE: Byte = 7
 
     fun encode(m: SeatMsg): ByteArray {
         val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
         when (m) {
-            is SeatMsg.Presence -> { b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer) }
+            is SeatMsg.Presence -> {
+                b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer)
+                // 열차 위치: 출발역(7비트) + 내선이면 맨 위 비트, 출발 시각(초)
+                m.clock?.let { c -> b.put((c.origin or if (c.dir == Line2.INNER) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()) }
+            }
             is SeatMsg.Offer -> {
                 b.put(OFFER).putInt(m.from).putInt(m.session)
-                b.put(((m.seat.row shl 4) or (m.seat.bench shl 2) or m.seat.pos).toByte())
-                b.put(m.car.toByte()).put(m.dest.toByte()).put(if (m.preg) 1 else 0)
+                b.put(m.dest.toByte())
                 putPeer(b, m.giver)
             }
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
                 .put(m.secret).put(if (m.confirmed) 1 else 0)
             is SeatMsg.Scanned -> b.put(SCANNED).putInt(m.from).putInt(m.session)
+            is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
                 // 들어가는 만큼만 (최근 것부터)
@@ -128,20 +133,25 @@ object SeatCodec {
             val type = b.get()
             val from = b.int
             when (type) {
-                PRESENCE -> SeatMsg.Presence(from, getPeer(b, from))
+                PRESENCE -> {
+                    val peer = getPeer(b, from)
+                    val clock = if (b.remaining() < 5) null else {
+                        val v = b.get().toInt() and 0xFF
+                        require((v and 0x7F) < Line2.size)
+                        TrainClock(v and 0x7F, (b.int.toLong() and 0xFFFFFFFFL) * 1000, if (v and 0x80 != 0) Line2.INNER else Line2.OUTER)
+                    }
+                    SeatMsg.Presence(from, peer, clock)
+                }
                 OFFER -> {
                     val session = b.int
-                    val s = b.get().toInt()
-                    val seat = Seat((s shr 4) and 3, (s shr 2) and 3, s and 3)
-                    require(seat.row in 0..1 && seat.bench in 0..2 && seat.pos in Seat.POSITIONS.indices)
-                    val car = b.get().toInt()
                     val dest = b.get().toInt()
-                    require(car in 1..10 && dest in 0 until Line2.size)
-                    SeatMsg.Offer(from, session, seat, car, dest, b.get().toInt() == 1, getPeer(b, from))
+                    require(dest in 0 until Line2.size)
+                    SeatMsg.Offer(from, session, dest, getPeer(b, from))
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
                 SCANNED -> SeatMsg.Scanned(from, b.int)
+                LEAVE -> SeatMsg.Leave(from, b.int)
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
                         val seq = b.short.toInt() and 0xFFFF
@@ -224,8 +234,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private val offers = HashMap<Int, Handoff>()       // 폰 번호 → 그 사람이 지금 넘기려는 자리
     private val signal = HashMap<Int, ArrayDeque<Pair<Long, Int>>>()  // 폰 번호 → 최근 (받은 시각, 신호 세기 dBm)
 
-    // 연결 화면: 거리를 빨리 갱신하려고 쉬지 않고 스캔 (그동안 배터리를 더 씀)
-    var fastScan = false
+    // 앱 화면이 보이는 동안 쉬지 않고 스캔 (상대 알림·거리가 바로 뜨게, 그동안 배터리를 더 씀). App 이 켜고 끔
+    var fastScan = App.visible > 0
         set(value) {
             if (field == value) return
             field = value
@@ -238,6 +248,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     // 받는 사람 쪽: 새 자리 알림 / 그 자리가 다른 사람과 연결됨
     var onOffer: ((Handoff) -> Unit)? = null
+    var onOfferGone: (() -> Unit)? = null  // 알림이 취소·연결돼 빠졌을 때 (홈이 바로 지우게)
+    var onLeft: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 해제했을 때
     var onTaken: ((String) -> Unit)? = null
 
     private val scanCallback = object : ScanCallback() {
@@ -314,7 +326,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val c = current
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
-            is SeatMsg.Match -> c.session; is SeatMsg.Scanned -> c.session
+            is SeatMsg.Match -> c.session; is SeatMsg.Scanned -> c.session; is SeatMsg.Leave -> c.session
             is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game -> return
         }
         if (mine == session) advertise(presence())
@@ -331,7 +343,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             while (now - first().first > SIGNAL_MS) removeFirst()
         }
         when (msg) {
-            is SeatMsg.Presence -> { looks[msg.from] = msg.peer.look; offers.remove(msg.from) }  // 알림을 취소함
+            is SeatMsg.Presence -> {
+                looks[msg.from] = msg.peer.look
+                if (offers.remove(msg.from) != null) onOfferGone?.invoke()  // 알림을 취소함
+                // 같은 칸 = 같은 열차라 두 폰에 같은 역이 뜨게: 더 최근에 맞춘 쪽 열차 위치를 따름
+                // shortcut: 지하라 진짜 위치는 모름 (역당 2분 계산). 역사 비콘을 쓰게 되면 그 위치를 기준으로
+                msg.clock?.let { c -> if (c.startedAt / 1000 > context.store.clock.startedAt / 1000) ArrivalAlarm.setClock(context, c) }
+            }
             is SeatMsg.Offer -> looks[msg.from] = msg.giver.look
             is SeatMsg.Accept -> looks[msg.from] = msg.receiver.look
             is SeatMsg.Talk -> looks[msg.from] = msg.sender.look
@@ -344,8 +362,12 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
             is SeatMsg.Offer -> maybeOffer(msg)
             is SeatMsg.Match -> {
-                offers.values.removeAll { it.id == Handoff.sessionId(msg.session) }
+                if (offers.values.removeAll { it.id == Handoff.sessionId(msg.session) }) onOfferGone?.invoke()
                 if (taken.add(msg.session) && msg.receiver != me) onTaken?.invoke(Handoff.sessionId(msg.session))
+            }
+            is SeatMsg.Leave -> {
+                idle(msg.session)  // 이 연결로 내던 광고(Match 등)를 멈춤
+                onLeft?.invoke(msg.from, Handoff.sessionId(msg.session))
             }
             else -> Unit
         }
@@ -353,14 +375,9 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     private fun maybeOffer(o: SeatMsg.Offer) {
         if (o.session in taken || !offered.add(o.session)) return
-        // 임산부 우선: 인증된 임산부가 아니면 조금 늦게 알림
-        val delay = if (o.preg && !context.store.pregnantVerified) PREGNANT_FIRST_MS else 0L
-        main.postDelayed({
-            if (o.session in taken) return@postDelayed
-            val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.seat, o.car, o.dest, o.preg, partner = o.giver)
-            offers[o.from] = h
-            onOffer?.invoke(h)
-        }, delay)
+        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
+        offers[o.from] = h
+        onOffer?.invoke(h)
     }
 
     // 지금 '곧 내려요'를 알리는 중인 근처 사람 (폰 번호 순). 취소·연결되거나 안 보이면 빠짐
@@ -379,7 +396,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         return Peer(s.look, s.promisesKept, s.promisesTotal, me)
     }
 
-    private fun presence() = SeatMsg.Presence(me, myPeer())
+    private fun presence() = SeatMsg.Presence(me, myPeer(), context.store.clock)
 
     // 최근에 본 근처 폰 번호 (정렬해서 점 순서가 매번 같게)
     fun nearby(): List<Int> {
@@ -402,7 +419,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): SeatNetwork.Cancel {
         val session = SeatCodec.session(handoff)
         advertise(
-            SeatMsg.Offer(me, session, handoff.seat, handoff.car, handoff.destStation, handoff.pregnantPriority, myPeer())
+            SeatMsg.Offer(me, session, handoff.destStation, myPeer())
         )
         lateinit var stop: SeatNetwork.Cancel
         stop = listen { m ->
@@ -467,6 +484,12 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         advertise(SeatMsg.Scanned(me, session))
         // 상대가 볼 때까지 잠시 더 광고
         main.postDelayed({ idle(session) }, SCANNED_LINGER_MS)
+    }
+
+    override fun leave(handoff: Handoff) {
+        val session = SeatCodec.session(handoff)
+        advertise(SeatMsg.Leave(me, session))
+        main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
     }
 
     override fun end(handoff: Handoff) {
@@ -593,6 +616,6 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         const val ROOM_MS = 15_000L        // 판 광고가 이만큼 안 보이면 나간 것으로
         const val ACCEPT_TIMEOUT_MS = 20_000L
         const val SCANNED_LINGER_MS = 60_000L
-        const val PREGNANT_FIRST_MS = 10_000L
+        const val LEAVE_LINGER_MS = 10_000L
     }
 }

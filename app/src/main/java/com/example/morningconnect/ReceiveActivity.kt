@@ -1,5 +1,6 @@
 package com.example.morningconnect
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.example.morningconnect.databinding.ActivityReceiveBinding
@@ -25,7 +26,7 @@ class ReceiveActivity : AppCompatActivity() {
         } else {
             val sim = SeatNetwork.instance as? SimulatedSeatNetwork ?: run { finish(); return }
             val clock = store.clock
-            val (h, p) = sim.incoming(clock.current(), clock.dir, store.car)
+            val (h, p) = sim.incoming(clock.current(), clock.dir)
             handoff = h.apply { partner = p }; giver = p
         }
 
@@ -51,17 +52,9 @@ class ReceiveActivity : AppCompatActivity() {
         binding.route.text = "${Line2.at(cur).name} → ${Line2.at(Line2.step(cur, 1, clock.dir)).name}"
         binding.carCount.text = "같은 칸 ${SeatNetwork.instance.nearbyCount()}명"
 
-        val door = handoff.seat.doorLabel(handoff.car)
-        binding.title.text = "$door 자리가\n곧 비어요"
+        binding.title.text = "같은 칸 자리가\n곧 비어요"
         val stops = Line2.stopsBetween(cur, handoff.destStation, clock.dir)
         binding.`when`.text = "${stops}정거장 뒤 ${Line2.at(handoff.destStation).name}에서 내릴 예정이에요"
-
-        binding.seatMap.highlight = getColor(R.color.orange)
-        binding.seatMap.label = null
-        binding.seatMap.dashedAisle = false
-        binding.seatMap.aisleText = handoff.seat.posLabel()
-        binding.seatMap.select(handoff.seat.row, handoff.seat.bench)
-        binding.seatMap.contentDescription = "좌석 배치도. $door, ${handoff.seat.posLabel()}"
 
         binding.avatar.look = giver.look
         binding.lookText.text = giver.look.summary()
@@ -85,7 +78,8 @@ class ReceiveActivity : AppCompatActivity() {
             }
             handoff.stage = Stage.MATCHED
             store.handoff = handoff.toJson()
-            open<MatchActivity>()
+            // 연결되면 홈으로 (링 메뉴가 보이고, 가운데 버튼으로 같은 색·번호 화면)
+            open<MainActivity> { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             finish()
         }
     }

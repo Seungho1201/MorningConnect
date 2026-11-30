@@ -10,19 +10,6 @@ enum class Role { GIVER, RECEIVER }
 // WAITING: 같은 칸에 알리고 기다리는 중 → MATCHED: 연결됨 → CONFIRMED: 하차 재확인 끝 → DONE / CANCELLED
 enum class Stage { WAITING, MATCHED, CONFIRMED, DONE, CANCELLED }
 
-/**
- * 좌석 위치. 한 칸의 한쪽 면 = 문 4개 사이에 긴 의자 3개.
- * row 0 = 위쪽 줄, 1 = 아래쪽 줄 / bench 0..2 = 왼쪽(진행 반대)부터 / pos = 문에서 몇 번째 자리
- */
-data class Seat(val row: Int, val bench: Int, val pos: Int) {
-    fun doorLabel(car: Int) = "$car-${bench + 1} 문 " + if (row == 0) "오른쪽" else "건너편"
-    fun posLabel() = POSITIONS[pos]
-
-    companion object {
-        val POSITIONS = listOf("문 바로 옆 자리", "끝에서 두 번째 자리", "끝에서 세 번째 자리", "가운데 자리")
-    }
-}
-
 // 상대방 정보 (블루투스로 받는 값). device = 상대 폰의 앱 안 번호 (BLE 메시지 주소)
 class Peer(val look: Look, val kept: Int, val total: Int, val device: Int = 0) {
     val trust get() = Store.trustOf(kept, total)
@@ -33,10 +20,7 @@ class Handoff(
     val id: String,
     val role: Role,
     var secret: String,         // 받는 사람은 연결이 확정될 때 넘겨주는 사람에게서 받음
-    val seat: Seat,
-    val car: Int,
     val destStation: Int,        // 넘겨주는 사람이 내릴 역
-    val pregnantPriority: Boolean,
     var stage: Stage = Stage.WAITING,
     var partner: Peer? = null,
 ) {
@@ -64,8 +48,7 @@ class Handoff(
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("role", role.name).put("secret", secret)
-        .put("row", seat.row).put("bench", seat.bench).put("pos", seat.pos)
-        .put("car", car).put("dest", destStation).put("preg", pregnantPriority).put("stage", stage.name)
+        .put("dest", destStation).put("stage", stage.name)
         .apply {
             partner?.let { put("pLook", it.look.toJson()).put("pKept", it.kept).put("pTotal", it.total).put("pDev", it.device) }
         }
@@ -83,16 +66,14 @@ class Handoff(
 
         fun sessionId(session: Int) = "%08x".format(session)
 
-        fun create(role: Role, seat: Seat, car: Int, dest: Int, pregnantPriority: Boolean) =
-            Handoff(sessionId(SecureRandom().nextInt()), role, newSecret(), seat, car, dest, pregnantPriority)
+        fun create(role: Role, dest: Int) = Handoff(sessionId(SecureRandom().nextInt()), role, newSecret(), dest)
 
         fun fromJson(o: JSONObject?): Handoff? {
             o ?: return null
             return runCatching {
                 Handoff(
                     o.getString("id"), Role.valueOf(o.getString("role")), o.getString("secret"),
-                    Seat(o.getInt("row"), o.getInt("bench"), o.getInt("pos")),
-                    o.getInt("car"), o.getInt("dest"), o.getBoolean("preg"), Stage.valueOf(o.getString("stage")),
+                    o.getInt("dest"), Stage.valueOf(o.getString("stage")),
                     o.optJSONObject("pLook")?.let { Peer(Look.fromJson(it), o.getInt("pKept"), o.getInt("pTotal"), o.optInt("pDev")) },
                 )
             }.getOrNull()

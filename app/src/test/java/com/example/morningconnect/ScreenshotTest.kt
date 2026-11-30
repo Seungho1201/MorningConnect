@@ -53,11 +53,10 @@ class ScreenshotTest {
 
     @Test fun main() = shot<MainActivity>("01_main")
     @Test fun mainRotated() = shot<MainActivity>("01b_main_rotated") { it.findViewById<OrbitMenu>(R.id.menu).rotateBy(1) }
-    @Test fun sendDown() = shot<SendDownActivity>("02_send_down")
     @Test fun receive() = shot<ReceiveActivity>("03_receive")
 
     @Test fun match() {
-        val h = Handoff.create(Role.GIVER, Seat(0, 1, 1), 3, Line2.indexOf("사당"), true).apply {
+        val h = Handoff.create(Role.GIVER, Line2.indexOf("사당")).apply {
             stage = Stage.MATCHED
             partner = Peer(Look.DEFAULT.with("상의", Item(3, "코트")).with("하의", Item(0, "바지")).with("가방", Item(0, "백팩")), 42, 43)
         }

@@ -7,7 +7,6 @@ import android.text.InputType
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
-import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -81,15 +80,10 @@ class MatchActivity : AppCompatActivity() {
         val partner = handoff.partner!!
         binding.avatar.look = partner.look
         binding.partnerLook.text = partner.look.summary()
-        binding.partnerSeat.text = if (handoff.role == Role.RECEIVER) {
-            "${handoff.seat.doorLabel(handoff.car)} · ${handoff.seat.posLabel()}"
-        } else "신뢰도 ${partner.trust} · 약속 이행 ${partner.kept}/${partner.total}회"
+        binding.partnerSeat.text = "신뢰도 ${partner.trust} · 약속 이행 ${partner.kept}/${partner.total}회"
         binding.partnerRow.contentDescription = "상대방 인상착의: ${binding.partnerLook.text}. ${binding.partnerSeat.text}"
 
         binding.cancel.setOnClickListener { askCancel() }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = askCancel()
-        })
         binding.cert.setOnClickListener { if (handoff.role == Role.GIVER) showCertificate() else startScan() }
         binding.certHint.setOnClickListener { if (handoff.role == Role.RECEIVER && handoff.stage == Stage.CONFIRMED) askNumber() }
         binding.step2.root.setOnClickListener { if (handoff.role == Role.GIVER && handoff.stage == Stage.MATCHED) askGetOff() }
@@ -103,6 +97,9 @@ class MatchActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 상대가 연결을 해제하면 이 화면을 닫고 홈으로
+        SeatService.onPartnerLeft = { toast("상대가 연결을 해제했어요"); goHome(); finish() }
+        if (store.handoff == null) { goHome(); finish(); return }  // 화면 밖에 있는 동안 해제됨
         // 받는 사람: 넘겨주는 사람의 하차 재확인을 기다림
         if (handoff.role == Role.RECEIVER && handoff.stage == Stage.MATCHED) {
             waits += SeatNetwork.instance.awaitGiverConfirm(handoff) { setStage(Stage.CONFIRMED) }
@@ -112,15 +109,14 @@ class MatchActivity : AppCompatActivity() {
             if (handoff.stage == Stage.CONFIRMED) SeatNetwork.instance.confirmGetOff(handoff)
             tick.run()
         }
-        (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = true
         distanceTick.run()
     }
 
     override fun onPause() {
+        SeatService.onPartnerLeft = null
         waits.forEach { it.cancel() }; waits.clear()
         ticker.removeCallbacks(tick)
         ticker.removeCallbacks(distanceTick)
-        (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = false
         certDialog?.dismiss()
         super.onPause()
     }
@@ -143,7 +139,7 @@ class MatchActivity : AppCompatActivity() {
             binding.cert.text = "인증서 보여주기"
             binding.certHint.text = if (confirmed) "상대가 인증서를 스캔하면 인계가 확정돼요" else "하차 재확인을 하면 인증서를 보여줄 수 있어요"
         } else {
-            step(binding.step1, 1, "${handoff.seat.doorLabel(handoff.car)} 자리 앞으로 가기", done = true, now = false)
+            step(binding.step1, 1, "같은 색 화면을 든 분 찾아가기", done = true, now = false)
             step(binding.step2, 2, if (confirmed) "상대가 $dest 하차를 확인했어요" else "상대의 하차 재확인을 기다리는 중",
                 done = confirmed, now = !confirmed)
             step(binding.step3, 3, "인증서 스캔하고 앉기 → ${Store.TRANSFER}P 이동", done = false, now = confirmed)
@@ -198,7 +194,7 @@ class MatchActivity : AppCompatActivity() {
 
     private fun showCertificate() {
         val d = DialogCertBinding.inflate(layoutInflater)
-        d.sub.text = "번호 ${handoff.number} · ${handoff.seat.doorLabel(handoff.car)}"
+        d.sub.text = "번호 ${handoff.number}"
         d.qr.setImageBitmap(BarcodeEncoder().encodeBitmap(handoff.certificate(), BarcodeFormat.QR_CODE, 720, 720))
         // 스캔이 잘 되게 화면을 가장 밝게
         val lp = window.attributes
@@ -255,10 +251,7 @@ class MatchActivity : AppCompatActivity() {
             .setTitle("연결을 취소할까요?")
             .setMessage("약속을 지키지 않은 것으로 기록되어 신뢰도가 내려가요.")
             .setPositiveButton("취소하기") { _, _ ->
-                store.breakPromise()
-                SeatNetwork.instance.end(handoff)
-                handoff.stage = Stage.CANCELLED
-                store.handoff = null
+                cancelMatch(this, handoff)
                 toast("연결을 취소했어요")
                 goHome()
                 finish()
