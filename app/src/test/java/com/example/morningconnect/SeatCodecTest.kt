@@ -112,4 +112,14 @@ class SeatCodecTest {
         // 모르는 종류
         assertNull(SeatCodec.decode(SeatCodec.MAGIC + byteArrayOf(42, 0, 0, 0, 1)))
     }
+
+    @Test
+    fun distance_fromSignalStrength() {
+        assertEquals(1.0, rssiMeters(-59), 0.01)
+        assertTrue(rssiMeters(-80) > rssiMeters(-65))
+        assertEquals("상대 신호를 찾는 중이에요", distanceText(null))
+        assertEquals("바로 옆이에요 · 약 1m", distanceText(0.4))
+        assertEquals("근처에 있어요 · 약 2m", distanceText(2.2))
+        assertEquals("아직 멀어요 · 20m 이상", distanceText(35.0))
+    }
 }

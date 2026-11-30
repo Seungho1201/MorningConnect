@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 홈 링 위: '곧 내려요'를 알린 같은 칸 사람 (프로필 + 파란 빛). 프로필을 누르면 새 자리 알림 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="96dp"
+    android:layout_height="96dp">
+
+    <View
+        android:id="@+id/glow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/glow_nearby"
+        android:importantForAccessibility="no" />
+
+    <!-- 누르는 곳은 프로필만 (빛까지 넓히면 옆 메뉴 버튼과 겹침) -->
+    <com.example.morningconnect.CharacterView
+        android:id="@+id/avatar"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="center"
+        android:background="@drawable/avatar_nearby"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackgroundBorderless"
+        android:padding="8dp" />
+</FrameLayout>

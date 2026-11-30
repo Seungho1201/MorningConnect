@@ -45,6 +45,19 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
         }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.nearby) }
 
+    // 링 위 바깥 버튼 사이(반 칸 어긋난 자리)에 띄우는 뷰 (자리를 넘기려는 사람). 메뉴를 돌리면 같이 돎
+    private var badges: List<View> = emptyList()
+
+    fun setBadges(views: List<View>) {
+        badges.forEach(::removeView)
+        badges = views.take(slots.size)
+        val ref = slots.first().item.layoutParams as LayoutParams
+        badges.forEach { v ->
+            addView(v, (v.layoutParams as LayoutParams).apply { circleConstraint = ref.circleConstraint; circleRadius = ref.circleRadius })
+        }
+        apply()
+    }
+
     // 버튼(아이콘+이름이 든 원)을 원 위에 고르게 배치 (첫 번째가 맨 위)
     fun setItems(items: List<View>) {
         slots.clear()
@@ -61,6 +74,11 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
             val lp = s.item.layoutParams as LayoutParams
             lp.circleAngle = angle
             s.item.layoutParams = lp
+        }
+        badges.forEachIndexed { i, v ->
+            val lp = v.layoutParams as LayoutParams
+            lp.circleAngle = Math.floorMod((step / 2 + i * step + offset).roundToInt(), 360).toFloat()
+            v.layoutParams = lp
         }
     }
 

@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.nio.ByteBuffer
 import java.security.SecureRandom
+import kotlin.math.pow
 
 /**
  * 같은 칸 사람과 BLE 광고만으로 주고받는 메시지 (연결 없이).
@@ -202,6 +203,11 @@ object SeatCodec {
  * BLE 로 같은 칸 사람과 주고받는 [SeatNetwork]. [SeatService] 가 켜고 끈다.
  * 스캔·광고 콜백과 화면 쪽 호출이 모두 메인 스레드에서 돈다.
  */
+// 신호 세기 → 거리 (로그 거리 경로 손실). shortcut: 폰마다 송수신 세기가 달라 ±몇 m 틀림, 정확해야 하면 기종별 1m 값 보정
+private const val RSSI_1M = -59     // 1m 떨어졌을 때 흔한 신호 세기 (dBm)
+private const val PATH_LOSS = 2.5   // 사람 많은 실내
+fun rssiMeters(rssi: Int) = 10.0.pow((RSSI_1M - rssi) / (10 * PATH_LOSS))
+
 @SuppressLint("MissingPermission")  // SeatService 가 권한을 확인한 뒤에만 start()
 class BleSeatNetwork(private val context: Context) : SeatNetwork {
     val me = SecureRandom().nextInt()
@@ -215,6 +221,20 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private var advCallback: AdvertiseCallback? = null
     private var scanning = false
     private val looks = HashMap<Int, Look>()           // 폰 번호 → 그 사람 룩 (오픈톡 이름)
+    private val offers = HashMap<Int, Handoff>()       // 폰 번호 → 그 사람이 지금 넘기려는 자리
+    private val signal = HashMap<Int, ArrayDeque<Pair<Long, Int>>>()  // 폰 번호 → 최근 (받은 시각, 신호 세기 dBm)
+
+    // 연결 화면: 거리를 빨리 갱신하려고 쉬지 않고 스캔 (그동안 배터리를 더 씀)
+    var fastScan = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (scanning) {
+                runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
+                scanning = false
+                start()
+            }
+        }
 
     // 받는 사람 쪽: 새 자리 알림 / 그 자리가 다른 사람과 연결됨
     var onOffer: ((Handoff) -> Unit)? = null
@@ -239,7 +259,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
                 .setManufacturerData(SeatCodec.COMPANY, SeatCodec.MAGIC, byteArrayOf(-1, -1))
                 .build()
             // 화면이 꺼져도 스캔하려면 필터가 있어야 함. BALANCED: 4초마다 1초씩 (지연 최대 약 4초)
-            val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED)
+            val settings = ScanSettings.Builder()
+                .setScanMode(if (fastScan) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED)
                 .apply { if (Build.VERSION.SDK_INT >= 26 && a.isLeExtendedAdvertisingSupported) setLegacy(false) }  // 오픈톡 확장 광고도 받기
                 .build()
             scanner.startScan(listOf(filter), settings, scanCallback)
@@ -255,6 +276,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         advCallback = null
         if (Build.VERSION.SDK_INT >= 26) extSets.values.forEach { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(cb) } }
         extSets.clear()
+        offers.clear()
+        signal.clear()
         talk.clear()
         game = null
         games.clear()
@@ -301,9 +324,14 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val bytes = r.scanRecord?.getManufacturerSpecificData(SeatCodec.COMPANY) ?: return
         val msg = SeatCodec.decode(bytes) ?: return
         if (msg.from == me) return
-        seen[msg.from] = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        seen[msg.from] = now
+        signal.getOrPut(msg.from) { ArrayDeque() }.apply {
+            addLast(now to r.rssi)
+            while (now - first().first > SIGNAL_MS) removeFirst()
+        }
         when (msg) {
-            is SeatMsg.Presence -> looks[msg.from] = msg.peer.look
+            is SeatMsg.Presence -> { looks[msg.from] = msg.peer.look; offers.remove(msg.from) }  // 알림을 취소함
             is SeatMsg.Offer -> looks[msg.from] = msg.giver.look
             is SeatMsg.Accept -> looks[msg.from] = msg.receiver.look
             is SeatMsg.Talk -> looks[msg.from] = msg.sender.look
@@ -315,7 +343,10 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             is SeatMsg.Talk -> heard(msg)
             is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
             is SeatMsg.Offer -> maybeOffer(msg)
-            is SeatMsg.Match -> if (taken.add(msg.session) && msg.receiver != me) onTaken?.invoke(Handoff.sessionId(msg.session))
+            is SeatMsg.Match -> {
+                offers.values.removeAll { it.id == Handoff.sessionId(msg.session) }
+                if (taken.add(msg.session) && msg.receiver != me) onTaken?.invoke(Handoff.sessionId(msg.session))
+            }
             else -> Unit
         }
     }
@@ -326,10 +357,16 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val delay = if (o.preg && !context.store.pregnantVerified) PREGNANT_FIRST_MS else 0L
         main.postDelayed({
             if (o.session in taken) return@postDelayed
-            onOffer?.invoke(
-                Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.seat, o.car, o.dest, o.preg, partner = o.giver)
-            )
+            val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.seat, o.car, o.dest, o.preg, partner = o.giver)
+            offers[o.from] = h
+            onOffer?.invoke(h)
         }, delay)
+    }
+
+    // 지금 '곧 내려요'를 알리는 중인 근처 사람 (폰 번호 순). 취소·연결되거나 안 보이면 빠짐
+    fun offers(): List<Pair<Int, Handoff>> {
+        offers.keys.retainAll(nearby().toSet())
+        return offers.toList().sortedBy { it.first }
     }
 
     private fun listen(block: (SeatMsg) -> Unit): SeatNetwork.Cancel {
@@ -352,6 +389,15 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     }
 
     override fun nearbyCount() = nearby().size
+
+    // 최근 몇 초 신호 세기의 중앙값으로 (몸·벽에 튀는 값 무시)
+    override fun distance(device: Int): Double? {
+        val now = SystemClock.elapsedRealtime()
+        val q = signal[device] ?: return null
+        while (q.isNotEmpty() && now - q.first().first > SIGNAL_MS) q.removeFirst()
+        if (q.isEmpty()) return null
+        return rssiMeters(q.map { it.second }.sorted()[q.size / 2])
+    }
 
     override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): SeatNetwork.Cancel {
         val session = SeatCodec.session(handoff)
@@ -543,6 +589,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         const val TALK_AIR_MS = 20_000L    // 말 하나를 광고하는 시간 (BALANCED 스캔이 놓치지 않을 만큼)
         const val TALK_KEEP = 200
         const val SEEN_MS = 30_000L
+        const val SIGNAL_MS = 5_000L
         const val ROOM_MS = 15_000L        // 판 광고가 이만큼 안 보이면 나간 것으로
         const val ACCEPT_TIMEOUT_MS = 20_000L
         const val SCANNED_LINGER_MS = 60_000L

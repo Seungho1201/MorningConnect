@@ -11,6 +11,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import kotlin.math.roundToInt
 import com.example.morningconnect.databinding.ActivityMatchBinding
 import com.example.morningconnect.databinding.DialogCertBinding
 import com.example.morningconnect.databinding.ItemStepBinding
@@ -19,6 +20,19 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+
+// 상대와의 거리 안내 (m 는 신호 세기로 어림한 값)
+fun distanceText(m: Double?) = when {
+    m == null -> "상대 신호를 찾는 중이에요"
+    m < 1.5 -> "바로 옆이에요"
+    m < 4 -> "근처에 있어요"
+    m < 10 -> "조금 떨어져 있어요"
+    else -> "아직 멀어요"
+} + when {
+    m == null -> ""
+    m >= 20 -> " · 20m 이상"
+    else -> " · 약 ${m.roundToInt().coerceAtLeast(1)}m"
+}
 
 /**
  * 연결됐어요: 두 폰에 같은 색·번호를 띄워 서로 찾고,
@@ -35,6 +49,13 @@ class MatchActivity : AppCompatActivity() {
         override fun run() {
             checkArrival()
             ticker.postDelayed(this, 5_000)
+        }
+    }
+
+    private val distanceTick = object : Runnable {
+        override fun run() {
+            showDistance()
+            ticker.postDelayed(this, 1_000)
         }
     }
 
@@ -91,11 +112,15 @@ class MatchActivity : AppCompatActivity() {
             if (handoff.stage == Stage.CONFIRMED) SeatNetwork.instance.confirmGetOff(handoff)
             tick.run()
         }
+        (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = true
+        distanceTick.run()
     }
 
     override fun onPause() {
         waits.forEach { it.cancel() }; waits.clear()
         ticker.removeCallbacks(tick)
+        ticker.removeCallbacks(distanceTick)
+        (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = false
         certDialog?.dismiss()
         super.onPause()
     }
@@ -126,6 +151,14 @@ class MatchActivity : AppCompatActivity() {
             binding.certHint.text = if (confirmed) "스캔이 안 되나요? 번호로 확인하기" else "상대가 하차를 확인하면 스캔할 수 있어요"
         }
         binding.cert.isEnabled = confirmed
+    }
+
+    // 블루투스 신호 세기로 본 상대와의 거리 (블루투스 없이 체험 중이면 숨김)
+    private fun showDistance() {
+        binding.distance.isVisible = SeatService.running
+        if (!SeatService.running) return
+        val text = distanceText(SeatNetwork.instance.distance(handoff.partner!!.device))
+        if (binding.distance.text.toString() != text) binding.distance.text = text
     }
 
     private fun step(b: ItemStepBinding, n: Int, label: String, done: Boolean, now: Boolean, action: String? = null) {

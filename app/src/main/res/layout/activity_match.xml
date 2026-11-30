@@ -79,6 +79,24 @@
                 android:text="두 폰에 같은 색과 번호가 떠요"
                 android:textSize="15sp" />
 
+            <!-- 상대와의 거리 (블루투스 신호 세기로 어림) -->
+            <TextView
+                android:id="@+id/distance"
+                style="@style/Black"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/pill"
+                android:gravity="center"
+                android:minHeight="40dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:textSize="16sp"
+                android:visibility="gone"
+                tools:text="근처에 있어요 · 약 2m"
+                tools:visibility="visible" />
+
             <LinearLayout
                 style="@style/Card"
                 android:layout_width="match_parent"

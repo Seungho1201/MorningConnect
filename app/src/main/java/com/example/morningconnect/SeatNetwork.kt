@@ -14,6 +14,9 @@ interface SeatNetwork {
     // 같은 칸에 있는 사람 수
     fun nearbyCount(): Int
 
+    // 그 폰까지 대략의 거리(m). 신호가 없으면 null
+    fun distance(device: Int): Double? = null
+
     // 넘겨주는 사람: 같은 칸에 알리고, 가장 먼저 '갈게요'를 누른 사람이 정해지면 onAccepted
     fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): Cancel
 

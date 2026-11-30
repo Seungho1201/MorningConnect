@@ -1,5 +1,8 @@
 package com.example.morningconnect
 
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.os.Bundle
@@ -10,12 +13,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.example.morningconnect.databinding.ActivityMainBinding
+import com.example.morningconnect.databinding.ItemOfferBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 // 홈 (고정 화면): 왼쪽 위 메뉴(마이), 지금 역, 하차역, 돌릴 수 있는 원형 메뉴
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val ticker = Handler(Looper.getMainLooper())
+    private var shownOffers: List<String>? = null   // 링 위에 띄운 자리 알림 (세션 id)
     private val tick = object : Runnable {
         override fun run() {
             render()
@@ -69,11 +74,15 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         SeatService.start(this)  // 알림에서 껐어도 앱을 다시 열면 켬 (권한·블루투스가 준비된 경우만)
+        SeatService.onOfferInApp = { render() }  // 홈이 떠 있으면 알림 대신 링 위에 바로 띄움
         tick.run()
     }
 
     override fun onPause() {
+        SeatService.onOfferInApp = null
         ticker.removeCallbacks(tick)
+        showOffers(emptyList())  // 빛 애니메이션 멈춤 (돌아오면 다시 그림)
+        shownOffers = null
         super.onPause()
     }
 
@@ -84,9 +93,13 @@ class MainActivity : AppCompatActivity() {
         val cur = clock.current(now)
         with(binding) {
             lineName.text = "호선 ${Line2.dirName(clock.dir)}"
-            val nearby = (SeatNetwork.instance as? BleSeatNetwork)?.nearby().orEmpty()
+            val net = SeatNetwork.instance as? BleSeatNetwork
+            val nearby = net?.nearby().orEmpty()
             carCount.text = if (SeatService.running) "같은 칸 ${nearby.size}명" else "블루투스 꺼짐"
-            menu.nearby = nearby
+            // '곧 내려요'를 알린 사람은 파란 점 대신 링 위에 프로필 (이미 자리를 주고받는 중이면 안 띄움)
+            val offers = if (store.handoff == null) net?.offers().orEmpty() else emptyList()
+            menu.nearby = nearby - offers.map { it.first }.toSet()
+            showOffers(offers.map { it.second })
 
             val prev = Line2.at(Line2.step(cur, -1, clock.dir))
             val here = Line2.at(cur)
@@ -113,6 +126,36 @@ class MainActivity : AppCompatActivity() {
 
             my.contentDescription = "메뉴, 마이 페이지. 내 포인트 ${store.points.points()}, 신뢰도 ${store.trust}"
         }
+    }
+
+    private fun showOffers(offers: List<Handoff>) {
+        val ids = offers.map { it.id }
+        if (ids == shownOffers) return
+        shownOffers = ids
+        binding.menu.setBadges(offers.map(::offerBadge))
+    }
+
+    // 프로필(오늘의 룩 캐릭터) + 파란 빛. 누르면 새 자리 알림 화면 → '갈게요'로 연결
+    private fun offerBadge(h: Handoff): View {
+        val b = ItemOfferBinding.inflate(layoutInflater, binding.menu, false)
+        val look = h.partner?.look ?: Look.DEFAULT
+        b.avatar.look = look
+        b.avatar.contentDescription = "자리 알림. ${h.seat.doorLabel(h.car)} 자리가 곧 비어요. ${look.summary()}. 눌러서 보기"
+        ViewCompat.setAccessibilityLiveRegion(b.avatar, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
+        b.avatar.setOnClickListener {
+            open<ReceiveActivity> { putExtra(ReceiveActivity.EXTRA_HANDOFF, h.toJson().toString()) }
+        }
+        val pulse = ObjectAnimator.ofPropertyValuesHolder(
+            b.glow,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1f),
+            PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.5f),
+        ).apply { duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE }
+        b.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = pulse.start()
+            override fun onViewDetachedFromWindow(v: View) = pulse.cancel()
+        })
+        return b.root
     }
 
     // 곧 내려요: 하차역이 있어야 같은 칸에 알릴 수 있음. 진행 중인 인계가 있으면 그 화면으로
