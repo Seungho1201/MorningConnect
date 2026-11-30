@@ -85,7 +85,8 @@
             app:layout_constraintTop_toTopOf="@id/line"
             tools:text="같은 칸 7명" />
 
-        <!-- 노선 + 하차역 (한 카드): 이전·지금·다음 역을 세로 선으로(아래가 진행 방향), 맨 아래 줄에 어디서 내리는지 -->
+        <!-- 노선 + 하차역 (한 카드): 이전·지금·다음 역을 세로 선으로(아래가 진행 방향), 맨 아래 줄에 어디서 내리는지.
+             펼치면 같은 목록이 그대로 아래로 늘어나 다음 역들이 이어서 보임 (하차역 고르기) -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/board"
             android:layout_width="0dp"
@@ -111,191 +112,61 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
-            <!-- 세로 노선: 이전 역 점 가운데부터 아래 화살표까지 -->
-            <View
-                android:id="@+id/track"
-                android:layout_width="6dp"
-                android:layout_height="0dp"
-                android:layout_marginStart="14dp"
-                android:layout_marginTop="11dp"
-                android:layout_marginBottom="8dp"
-                android:background="@color/home_green"
-                android:importantForAccessibility="no"
-                app:layout_constraintBottom_toBottomOf="@id/trackArrow"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="@id/stopPrev" />
-
-            <ImageView
-                android:id="@+id/trackArrow"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:layout_marginTop="2dp"
-                android:importantForAccessibility="no"
-                android:rotation="90"
-                android:scaleType="fitCenter"
-                android:src="@drawable/arrow_head"
-                app:layout_constraintEnd_toEndOf="@id/track"
-                app:layout_constraintStart_toStartOf="@id/track"
-                app:layout_constraintTop_toBottomOf="@id/stopNext" />
-
-            <!-- 역 이름 (로마자는 옆에, 길면 … 로 줄임. 오른쪽은 '내려요' 표시 자리) -->
             <TextView
-                android:id="@+id/prevName"
-                style="@style/Black"
+                android:id="@+id/pickerSettings"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="46dp"
-                android:layout_marginTop="12dp"
-                android:textSize="16sp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/boardLabel"
-                tools:text="영등포구청" />
-
-            <TextView
-                android:id="@+id/prevRoman"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="56dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/sub"
-                android:textSize="11sp"
-                app:layout_constraintBaseline_toBaselineOf="@id/prevName"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="32dp"
+                android:text="알림 설정 ›"
+                android:textColor="@color/home_green"
+                android:textSize="13sp"
+                android:visibility="gone"
+                app:layout_constraintBottom_toBottomOf="@id/boardLabel"
                 app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toEndOf="@id/prevName"
-                tools:text="Yeongdeungpo-gu Office" />
+                app:layout_constraintTop_toTopOf="@id/boardLabel" />
 
-            <TextView
-                android:id="@+id/nowName"
-                style="@style/Black"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="46dp"
-                android:layout_marginTop="14dp"
-                android:textSize="24sp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/prevName"
-                tools:text="당산" />
-
-            <TextView
-                android:id="@+id/nowRoman"
+            <!-- 역 목록 (이전 역부터 한 바퀴). 접었을 땐 이전·지금·다음 세 줄 높이로 자르고 스크롤 막음 (코드) -->
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/pickerScroll"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="56dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/sub"
-                android:textSize="12sp"
-                app:layout_constraintBaseline_toBaselineOf="@id/nowName"
+                android:layout_height="148dp"
+                android:layout_marginTop="6dp"
+                android:overScrollMode="never"
+                android:scrollbars="none"
                 app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toEndOf="@id/nowName"
-                tools:text="Dangsan" />
-
-            <TextView
-                android:id="@+id/nextName"
-                style="@style/Black"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="46dp"
-                android:layout_marginTop="14dp"
-                android:textSize="16sp"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/nowName"
-                tools:text="합정" />
+                app:layout_constraintTop_toBottomOf="@id/boardLabel">
 
-            <TextView
-                android:id="@+id/nextRoman"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="56dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="@color/sub"
-                android:textSize="11sp"
-                app:layout_constraintBaseline_toBaselineOf="@id/nextName"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toEndOf="@id/nextName"
-                tools:text="Hapjeong" />
+                <LinearLayout
+                    android:id="@+id/picker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </androidx.core.widget.NestedScrollView>
 
-            <!-- 역 점: 세로 선 위, 각 이름 줄 가운데 -->
-            <View
-                android:id="@+id/stopPrev"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:background="@drawable/station"
-                android:importantForAccessibility="no"
-                app:layout_constraintBottom_toBottomOf="@id/prevName"
-                app:layout_constraintEnd_toEndOf="@id/track"
-                app:layout_constraintStart_toStartOf="@id/track"
-                app:layout_constraintTop_toTopOf="@id/prevName" />
-
-            <View
-                android:id="@+id/stopNow"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="@drawable/station_now"
-                android:importantForAccessibility="no"
-                app:layout_constraintBottom_toBottomOf="@id/nowName"
-                app:layout_constraintEnd_toEndOf="@id/track"
-                app:layout_constraintStart_toStartOf="@id/track"
-                app:layout_constraintTop_toTopOf="@id/nowName" />
-
-            <View
-                android:id="@+id/stopNext"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:background="@drawable/station"
-                android:importantForAccessibility="no"
-                app:layout_constraintBottom_toBottomOf="@id/nextName"
-                app:layout_constraintEnd_toEndOf="@id/track"
-                app:layout_constraintStart_toStartOf="@id/track"
-                app:layout_constraintTop_toTopOf="@id/nextName" />
-
-            <!-- 내 위치(다음 역으로 가는 중): 검은 점이 지금 역에서 다음 역으로 내려감 -->
+            <!-- 내 위치(다음 역으로 가는 중): 검은 점이 지금 역 점에서 다음 역 점으로 내려감 (코드에서 위치) -->
             <View
                 android:id="@+id/train"
                 android:layout_width="10dp"
                 android:layout_height="10dp"
+                android:layout_marginStart="12dp"
                 android:background="@drawable/circle"
                 android:backgroundTint="@color/ink"
                 android:importantForAccessibility="no"
-                app:layout_constraintBottom_toBottomOf="@id/stopNow"
-                app:layout_constraintEnd_toEndOf="@id/track"
-                app:layout_constraintStart_toStartOf="@id/track"
-                app:layout_constraintTop_toTopOf="@id/stopNow" />
-
-            <!-- 하차역이 지금·다음 역이면 그 줄 오른쪽에 (코드에서 줄을 옮김) -->
-            <TextView
-                android:id="@+id/destChip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/pill"
-                android:backgroundTint="@color/home_green"
-                android:paddingStart="8dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="2dp"
-                android:text="내려요"
-                android:textColor="@color/white"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="@id/nextName"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/nextName" />
+                android:visibility="invisible"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@id/pickerScroll" />
 
             <View
                 android:id="@+id/boardDivider"
                 android:layout_width="0dp"
                 android:layout_height="1dp"
-                android:layout_marginTop="10dp"
                 android:background="@color/home_line"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/trackArrow" />
+                app:layout_constraintTop_toBottomOf="@id/pickerScroll" />
 
             <!-- 하차역 (누르면 하차역 알림) -->
             <LinearLayout
@@ -339,6 +210,7 @@
                     tools:text="1정거장 남음" />
 
                 <ImageView
+                    android:id="@+id/destArrow"
                     android:layout_width="22dp"
                     android:layout_height="22dp"
                     android:layout_marginStart="6dp"

@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.transition.ChangeBounds
+import android.transition.Fade
+import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +31,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.example.morningconnect.databinding.ActivityMainBinding
 import com.example.morningconnect.databinding.ItemOfferBinding
+import com.example.morningconnect.databinding.ItemStopBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 // 홈 (고정 화면): 왼쪽 위 메뉴(마이), 지금 역, 하차역, 돌릴 수 있는 원형 메뉴
@@ -34,6 +39,12 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_SEND_DOWN = "sendDown"
         const val CENTER_BIG = 1.2f  // 연결 전 가운데 버튼 크기
+        private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
+        private const val BOARD_ANIM_MS = 320L  // 노선 카드 펼치기·접기
+        private const val ROW_DP = 46           // item_stop 한 줄 높이
+        private const val NOW_ROW_DP = 56       // 지금 역 줄 높이
+        private const val COLLAPSED_DP = ROW_DP + NOW_ROW_DP + ROW_DP  // 접었을 때: 이전·지금·다음
+        private const val PICKER_MAX_DP = 300   // 펼쳤을 때 목록 높이 (넘치면 스크롤)
         const val PRESSED = 0.9f     // 누르는 동안 가운데 버튼 크기 (지금 크기 대비)
         const val HOLD_MS = 3_000L    // 연결됐어요를 이만큼 누르면 해제
         private const val HOLD_DELAY_MS = 150L  // 이보다 짧게 누르는 건 그냥 클릭
@@ -44,6 +55,9 @@ class MainActivity : AppCompatActivity() {
     private val ticker = Handler(Looper.getMainLooper())
     private val badges = LinkedHashMap<String, View>()  // 링 위에 띄운 자리 알림 (세션 id → 프로필)
     private var accepting: SeatNetwork.Cancel? = null   // 링 위 프로필을 눌러 '갈게요' 보내는 중
+    private var picking = false                          // 노선 카드를 펼쳐 하차역 고르는 중
+    private var menuFitted = false                       // 원형 메뉴 크기를 한 번 맞췄는지 (그다음부터는 부드럽게)
+    private var stopsFor: Pair<Int, Int?>? = null       // 역 목록을 만든 (지금 역, 하차역). 바뀌면 다시 만듦
     private var menusShown: Boolean? = null
     private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     private var rotateActions: List<Int> = emptyList()
@@ -82,7 +96,11 @@ class MainActivity : AppCompatActivity() {
         setScreen(binding.root)
 
         with(binding) {
-            dest.setOnClickListener { open<DestinationActivity>() }
+            dest.setOnClickListener { showPicker(!picking) }
+            pickerSettings.setOnClickListener { open<DestinationActivity>() }
+            // 접혀 있을 땐 목록을 끌어 올리지 못하게 (세 줄 고정), 펼치면 스크롤
+            pickerScroll.setOnTouchListener { _, e -> !picking && e.actionMasked == MotionEvent.ACTION_MOVE }
+            pickerScroll.setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int -> placeTrain() }
             center.setOnClickListener { if (held) held = false else onSendDown() }
             holdToDisconnect()
             look.setOnClickListener { open<LookActivity>() }
@@ -124,8 +142,17 @@ class MainActivity : AppCompatActivity() {
     private fun fitMenu(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         val scale = minOf(1f, (width - 4.dp).toFloat() / 400.dp, height.toFloat() / 400.dp)
-        binding.menu.scaleX = scale
-        binding.menu.scaleY = scale
+        // 곧 내려요를 살짝 아래로 (남는 공간 안에서만)
+        val drop = ((height - 400.dp * scale) / 2).coerceIn(0f, MENU_DROP_DP.dp.toFloat())
+        val m = binding.menu
+        if (!menuFitted) {
+            m.scaleX = scale; m.scaleY = scale; m.translationY = drop
+            menuFitted = true
+        } else {
+            // 노선 카드가 펼쳐지고 접힐 때 같은 속도로 따라감 (한 번에 튀지 않게)
+            m.animate().scaleX(scale).scaleY(scale).translationY(drop)
+                .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()).start()
+        }
     }
 
     override fun onResume() {
@@ -205,31 +232,17 @@ class MainActivity : AppCompatActivity() {
             val offers = if (store.handoff == null) net?.offers().orEmpty() else emptyList()
             showOffers(offers.map { it.second })
 
-            val prev = Line2.at(Line2.step(cur, -1, clock.dir))
-            val here = Line2.at(cur)
-            val next = Line2.at(Line2.step(cur, 1, clock.dir))
-            prevName.text = prev.name; prevRoman.text = prev.roman
-            nowName.text = here.name; nowRoman.text = here.roman
-            nextName.text = next.name; nextRoman.text = next.roman
-
-            // 내 위치: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지
-            val span = (stopNext.y + stopNext.height / 2f) - (stopNow.y + stopNow.height / 2f)
-            train.translationY = span * clock.progress(now)
-            train.isInvisible = stopNext.height == 0
-
             val left = store.stopsLeft(now)
             val d = store.destination
-            // 하차역이 지금·다음 역이면 그 줄에 '내려요'
-            val destRow = when (d?.station?.takeIf { left != null }) {
-                cur -> nowName
-                Line2.step(cur, 1, clock.dir) -> nextName
-                else -> null
-            }
-            destChip.isVisible = destRow != null
-            if (destRow != null && (destChip.layoutParams as ConstraintLayout.LayoutParams).topToTop != destRow.id) {
-                destChip.updateLayoutParams<ConstraintLayout.LayoutParams> { topToTop = destRow.id; bottomToBottom = destRow.id }
-            }
-            if (left == null || d == null) {
+            // 역 목록은 지금 역이나 하차역이 바뀔 때만 다시 만듦
+            val destStation = d?.station?.takeIf { left != null }
+            if (stopsFor != cur to destStation) fillStops(cur, clock.dir, destStation)
+            placeTrain()
+
+            if (picking) {
+                destTitle.text = "내릴 역을 눌러 주세요"
+                destLeft.text = "닫기"
+            } else if (left == null || d == null) {
                 destTitle.text = "하차역을 정해 주세요"
                 destLeft.text = "알림 받기"
             } else {
@@ -398,6 +411,94 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    // 하차역 고르기: 노선 카드를 그대로 아래로 늘려 다음 역들을 이어서 보여 줌 (화면 전환·내용 바뀜 없이 카드 높이만)
+    private fun showPicker(show: Boolean) = with(binding) {
+        if (picking == show) return@with
+        picking = show
+        if (!show) pickerScroll.scrollTo(0, 0)
+        // 카드·아래 버튼은 같이 늘고 줄며, 목록 안 줄들은 제자리 (카드가 늘어나며 아래 역이 드러남)
+        TransitionManager.beginDelayedTransition(content, TransitionSet()
+            .setOrdering(TransitionSet.ORDERING_TOGETHER)
+            .addTransition(ChangeBounds()).addTransition(Fade())
+            .excludeChildren(pickerScroll, true)
+            .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()))
+        pickerScroll.updateLayoutParams { height = if (show) minOf(picker.height, PICKER_MAX_DP.dp) else COLLAPSED_DP.dp }
+        pickerSettings.isVisible = show
+        destArrow.rotation = if (show) -90f else 0f
+        render()
+    }
+
+    // 이전 역부터 진행 방향으로 한 바퀴. 접었을 땐 처음 세 줄(이전·지금·다음)만 보임
+    private fun fillStops(cur: Int, dir: Int, dest: Int?) = with(binding) {
+        stopsFor = cur to dest
+        picker.removeAllViews()
+        for (i in -1 until Line2.size - 1) {
+            val station = Line2.step(cur, i, dir)
+            val s = Line2.at(station)
+            val r = ItemStopBinding.inflate(layoutInflater, picker, true)
+            r.name.text = s.name
+            r.roman.text = s.roman
+            r.lineTop.isInvisible = i == -1
+            r.lineBottom.isInvisible = i == Line2.size - 2
+            r.left.text = when {
+                i == 0 && station == dest -> "지금 내리세요"
+                i == 0 -> "지금"
+                station == dest -> "내려요"
+                i > 0 -> "${i}정거장 · 약 ${TrainClock.minutesFor(i)}분"
+                else -> ""
+            }
+            if (station == dest) r.left.setTextColor(getColor(R.color.home_green))
+            if (i == 0) {
+                r.root.updateLayoutParams { height = NOW_ROW_DP.dp }
+                r.dot.setBackgroundResource(R.drawable.station_now)
+                r.dot.updateLayoutParams { width = 30.dp; height = 30.dp }
+                r.name.textSize = 24f
+            }
+            r.root.contentDescription = "${s.name}, ${r.left.text}"
+            // 접혀 있으면 펼치고, 펼쳐져 있으면 그 역을 하차역으로
+            r.root.setOnClickListener { if (picking) pickDestination(station) else showPicker(true) }
+            r.root.setOnLongClickListener { askSetCurrent(station); true }  // 지금 위치를 이 역으로 맞춤
+        }
+        pickerScroll.post { placeTrain() }
+    }
+
+    // 내 위치 점: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지 (목록을 스크롤하면 같이 움직임)
+    private fun placeTrain() = with(binding) {
+        val now = picker.getChildAt(1) ?: return@with
+        val next = picker.getChildAt(2) ?: return@with
+        val a = now.top + now.height / 2f
+        val b = next.top + next.height / 2f
+        val y = a + (b - a) * store.clock.progress() - pickerScroll.scrollY
+        train.translationY = y - train.height / 2f
+        train.isInvisible = now.height == 0 || y < 0 || y > pickerScroll.height
+    }
+
+    private fun pickDestination(station: Int) {
+        val store = store
+        val clock = store.clock
+        if (station == clock.current()) {
+            toast("지금 있는 역이에요")
+            return
+        }
+        store.destination = Destination(station, store.alertBefore, clock.arrivalAt(station))
+        ArrivalAlarm.schedule(this)
+        toast("${Line2.at(station).name}역 ${store.alertBefore}정거장 전에 알려 드릴게요")
+        showPicker(false)
+    }
+
+    private fun askSetCurrent(station: Int) {
+        val name = Line2.at(station).name
+        MaterialAlertDialogBuilder(this)
+            .setTitle("지금 ${name}역인가요?")
+            .setMessage("열차 위치를 ${name}역으로 맞출게요.")
+            .setPositiveButton("맞추기") { _, _ ->
+                ArrivalAlarm.setClock(this, TrainClock(station, System.currentTimeMillis(), store.clock.dir))
+                render()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
     // 곧 내려요: 하차역이 있으면 바로 같은 칸에 알림 (없으면 하차역부터). 알리는 중이면 취소. 진행 중인 인계가 있으면 그 화면으로
     private fun onSendDown() {
         if (accepting != null) return  // '갈게요' 결과를 기다리는 중
@@ -414,7 +515,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (store.stopsLeft() == null) {
             toast("먼저 내릴 역을 정해 주세요")
-            open<DestinationActivity>()
+            showPicker(true)
             return
         }
         SendDown.start(this)

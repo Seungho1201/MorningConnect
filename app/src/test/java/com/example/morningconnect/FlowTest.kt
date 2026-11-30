@@ -157,11 +157,19 @@ class FlowTest {
     }
 
     @Test
-    fun home_withoutDestination_opensDestination() {
+    fun home_withoutDestination_picksStopInCard() {
         store.destination = null
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            // 곧 내려요를 누르면 화면을 넘기지 않고 노선 카드에서 하차역 고르기
             a.findViewById<android.view.View>(R.id.center).performClick()
-            assertEquals(DestinationActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertNull(shadowOf(a).nextStartedActivity)
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            assertTrue(a.findViewById<android.view.View>(R.id.pickerSettings).isShown)
+            assertEquals(Line2.size, picker.childCount)  // 이전 역부터 한 바퀴
+            picker.getChildAt(4).performClick()  // 이전·지금 다음으로 3정거장 뒤
+            idle(1)
+            assertEquals(Line2.step(store.clock.current(), 3, store.clock.dir), store.destination!!.station)
+            assertTrue(!a.findViewById<android.view.View>(R.id.pickerSettings).isShown)  // 접힘
         }
     }
 
