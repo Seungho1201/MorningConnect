@@ -359,8 +359,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 링 6칸 (맨 위부터 시계 방향). 오늘의 룩·뉴스는 하단 버튼에서 곧장 위로 올라감
-    private fun ringItems() = with(binding) { listOf(partnerLook, talk, news, myLook, swap, game) }
+    // 링 6칸 (맨 위부터 시계 방향). 오늘의 룩·뉴스는 하단 버튼 자리에서 링으로 옮겨 감
+    private fun ringItems() = with(binding) { listOf(partnerLook, talk, game, myLook, swap, news) }
 
     // 하단 버튼 ↔ 링 버튼
     private fun navPairs() = with(binding) { listOf(look to myLook, navNews to news) }
