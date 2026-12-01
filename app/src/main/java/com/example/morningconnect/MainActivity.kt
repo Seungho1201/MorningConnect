@@ -47,7 +47,7 @@ class MainActivity : AppCompatActivity() {
         private const val MOVE_MS = 400L  // 하단 버튼 ↔ 링 칸으로 옮겨 가기
         private const val ROW_DP = 46           // item_stop 한 줄 높이
         private const val NOW_ROW_DP = 56       // 지금 역 줄 높이
-        private const val COLLAPSED_DP = ROW_DP + NOW_ROW_DP + ROW_DP  // 접었을 때: 이전·지금·다음
+        private const val COLLAPSED_DP = ROW_DP + NOW_ROW_DP + ROW_DP * 2  // 접었을 때: 이전·지금·다음 두 역
         private const val PICKER_MAX_DP = 300   // 펼쳤을 때 목록 높이 (넘치면 스크롤)
         const val PRESSED = 0.9f     // 누르는 동안 가운데 버튼 크기 (지금 크기 대비)
         const val HOLD_MS = 3_000L    // 연결됐어요를 이만큼 누르면 해제
@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         with(binding) {
             dest.setOnClickListener { showPicker(!picking) }
             pickerSettings.setOnClickListener { open<DestinationActivity>() }
-            // 접혀 있을 땐 목록을 끌어 올리지 못하게 (세 줄 고정), 펼치면 스크롤
+            // 접혀 있을 땐 목록을 끌어 올리지 못하게 (네 줄 고정), 펼치면 스크롤
             pickerScroll.setOnTouchListener { _, e -> !picking && e.actionMasked == MotionEvent.ACTION_MOVE }
             pickerScroll.setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int -> placeTrain() }
             center.setOnClickListener { if (held) held = false else onSendDown() }
@@ -492,7 +492,7 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
-    // 이전 역부터 진행 방향으로 한 바퀴. 접었을 땐 처음 세 줄(이전·지금·다음)만 보임
+    // 이전 역부터 진행 방향으로 한 바퀴. 접었을 땐 처음 네 줄(이전·지금·다음 두 역)만 보임
     private fun fillStops(cur: Int, dir: Int, dest: Int?) = with(binding) {
         stopsFor = cur to dest
         picker.removeAllViews()
@@ -502,7 +502,7 @@ class MainActivity : AppCompatActivity() {
             val s = Line.at(station)
             val r = ItemStopBinding.inflate(layoutInflater, picker, true)
             if (i == -1 && Line.ahead(cur, -dir) == 0) {
-                // 출발 종점이라 이전 역 없음: 자리만 차지 (세 줄 높이 유지)
+                // 출발 종점이라 이전 역 없음: 자리만 차지 (줄 높이 유지)
                 r.dot.isInvisible = true; r.lineTop.isInvisible = true; r.lineBottom.isInvisible = true
                 r.root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 continue
@@ -518,11 +518,12 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
             if (station == dest) r.left.setTextColor(getColor(R.color.ink))
+            r.destMark.isVisible = station == dest
             if (i == 0) {
                 r.root.updateLayoutParams { height = NOW_ROW_DP.dp }
                 r.dot.setBackgroundResource(R.drawable.station_now)
                 r.dot.updateLayoutParams { width = 30.dp; height = 30.dp }
-                r.name.textSize = 24f
+                r.name.textSize = 21.6f
             }
             r.root.contentDescription = "${s.name}, ${r.left.text}"
             // 접혀 있으면 펼치고, 펼쳐져 있으면 그 역을 하차역으로

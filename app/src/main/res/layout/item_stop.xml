@@ -16,9 +16,9 @@
 
     <View
         android:id="@+id/lineTop"
-        android:layout_width="6dp"
+        android:layout_width="5.4dp"
         android:layout_height="0dp"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="14.3dp"
         android:background="@color/line_color"
         app:layout_constraintBottom_toTopOf="@id/mid"
         app:layout_constraintStart_toStartOf="parent"
@@ -26,9 +26,9 @@
 
     <View
         android:id="@+id/lineBottom"
-        android:layout_width="6dp"
+        android:layout_width="5.4dp"
         android:layout_height="0dp"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="14.3dp"
         android:background="@color/line_color"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -50,18 +50,31 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="46dp"
-        android:textSize="16sp"
+        android:textSize="14.4sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         tools:text="뚝섬" />
+
+    <!-- 하차역 줄만: 이름 옆 빨간 화살표 (코드에서 켬) -->
+    <ImageView
+        android:id="@+id/destMark"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="6dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_arrow_dest"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/name"
+        app:layout_constraintStart_toEndOf="@id/name"
+        app:layout_constraintTop_toTopOf="@id/name" />
 
     <TextView
         android:id="@+id/left"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:textColor="@color/sub"
-        android:textSize="13sp"
+        android:textSize="11.7sp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
