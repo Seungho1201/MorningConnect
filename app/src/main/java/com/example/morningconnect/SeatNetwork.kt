@@ -20,23 +20,8 @@ interface SeatNetwork {
     // 넘겨주는 사람: 같은 칸에 알리고, 가장 먼저 '갈게요'를 누른 사람이 정해지면 onAccepted
     fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): Cancel
 
-    // 넘겨주는 사람: 인증서를 보여 준 뒤 상대가 스캔해서 확인하면 onScanned
-    fun awaitScan(handoff: Handoff, onScanned: () -> Unit): Cancel
-
-    // 받는 사람: 넘겨주는 사람이 하차 재확인을 마치면 onConfirmed
-    fun awaitGiverConfirm(handoff: Handoff, onConfirmed: () -> Unit): Cancel
-
     // 받는 사람: '갈게요' 결과 (먼저 누른 사람이 있으면 false)
     fun accept(handoff: Handoff, onResult: (Boolean) -> Unit): Cancel
-
-    // 넘겨주는 사람: 하차 재확인을 상대에게 알림
-    fun confirmGetOff(handoff: Handoff) {}
-
-    // 받는 사람: 인증서(QR·번호)를 확인했다고 상대에게 알림
-    fun reportScanned(handoff: Handoff) {}
-
-    // 인계가 끝나거나 취소되면 알리던 것을 거둠
-    fun end(handoff: Handoff) {}
 
     // 연결된 뒤 해제: 상대 폰도 연결을 풀게 알림
     fun leave(handoff: Handoff) {}
@@ -61,10 +46,6 @@ class SimulatedSeatNetwork(private val random: Random = Random.Default) : SeatNe
 
     override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit) =
         later(3_000, 6_000) { onAccepted(randomPeer()) }
-
-    override fun awaitScan(handoff: Handoff, onScanned: () -> Unit) = later(3_000, 5_000, onScanned)
-
-    override fun awaitGiverConfirm(handoff: Handoff, onConfirmed: () -> Unit) = later(4_000, 7_000, onConfirmed)
 
     override fun accept(handoff: Handoff, onResult: (Boolean) -> Unit) = later(600, 1_200) { onResult(true) }
 

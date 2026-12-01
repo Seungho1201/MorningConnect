@@ -37,8 +37,8 @@ class SizeTest {
 
     private fun all(tag: String) {
         shot<MainActivity>("$tag-main"); shot<ReceiveActivity>("$tag-receive")
-        shot<MatchActivity>("$tag-match"); shot<DestinationActivity>("$tag-dest"); shot<LookActivity>("$tag-look")
-        shot<MyActivity>("$tag-my"); shot<DoneActivity>("$tag-done"); shot<NewsActivity>("$tag-news"); shot<PhotoActivity>("$tag-photo")
+        shot<DestinationActivity>("$tag-dest"); shot<LookActivity>("$tag-look")
+        shot<MyActivity>("$tag-my"); shot<NewsActivity>("$tag-news"); shot<PhotoActivity>("$tag-photo")
     }
 
     private inline fun <reified T : Activity> shot(name: String) {

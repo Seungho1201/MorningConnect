@@ -119,23 +119,6 @@ class LogicTest {
     }
 
     @Test
-    fun handoff_certificateVerifiesOnlyForSameSession() {
-        val h = Handoff.create(Role.GIVER, daebang)
-        assertTrue(h.verify(h.certificate()))
-        assertTrue(h.number in 10..99)
-
-        val other = Handoff.create(Role.GIVER, daebang)
-        assertFalse(h.verify(other.certificate()))
-        // 번호를 바꾼 위조 QR
-        val parts = h.certificate().split(":")
-        assertFalse(h.verify("MC1:${parts[1]}:${(h.number % 89) + 10}:${parts[3]}"))
-        assertFalse(h.verify("hello"))
-
-        val restored = Handoff.fromJson(h.toJson())!!
-        assertTrue(restored.verify(h.certificate()))
-    }
-
-    @Test
     fun news_parsesGoogleRss() {
         val rss = """
             <?xml version="1.0" encoding="UTF-8"?>

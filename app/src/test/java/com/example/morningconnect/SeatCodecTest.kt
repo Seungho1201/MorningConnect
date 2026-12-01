@@ -94,13 +94,11 @@ class SeatCodecTest {
 
     @Test
     fun sessionAndSecret_matchOnBothPhones() {
-        // 넘겨주는 사람의 세션 id·비밀값을 BLE로 받은 쪽이 똑같이 만들어야 같은 색·번호·인증서
+        // 넘겨주는 사람의 세션 id·비밀값을 BLE로 받은 쪽이 똑같이 만들어야 같은 연결로 알아봄
         val h = Handoff.create(Role.GIVER, 25)
         val other = Handoff(Handoff.sessionId(SeatCodec.session(h)), Role.RECEIVER, SeatCodec.hex(SeatCodec.bytes(h.secret)), 25)
         assertEquals(h.id, other.id)
-        assertEquals(h.number, other.number)
-        assertEquals(h.color, other.color)
-        assertTrue(other.verify(h.certificate()))
+        assertEquals(h.secret, other.secret)
     }
 
     @Test
@@ -120,9 +118,9 @@ class SeatCodecTest {
     fun distance_fromSignalStrength() {
         assertEquals(1.0, rssiMeters(-59), 0.01)
         assertTrue(rssiMeters(-80) > rssiMeters(-65))
-        assertEquals("상대 신호를 찾는 중이에요", distanceText(null))
-        assertEquals("바로 옆이에요 · 약 1m", distanceText(0.4))
-        assertEquals("근처에 있어요 · 약 2m", distanceText(2.2))
-        assertEquals("아직 멀어요 · 20m 이상", distanceText(35.0))
+        assertEquals("거리 재는 중", distanceText(null))
+        assertEquals("바로 옆 · 약 1m", distanceText(0.4))
+        assertEquals("약 2m 거리", distanceText(2.2))
+        assertEquals("20m 이상 떨어짐", distanceText(35.0))
     }
 }

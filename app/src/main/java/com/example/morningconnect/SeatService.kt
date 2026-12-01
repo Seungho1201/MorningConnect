@@ -91,7 +91,7 @@ class SeatService : Service() {
     private fun partnerLeft(from: Int, session: String) {
         val store = store
         val h = Handoff.fromJson(store.handoff) ?: return
-        if (h.id != session || h.stage !in MatchActivity.ACTIVE || h.partner?.device != from) return
+        if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from) return
         store.handoff = null
         onPartnerLeft?.let { it(); return }
         post(this, ONGOING_ID + 2, "상대가 연결을 해제했어요", "자리 인계가 취소됐어요", activity(this, 13, Intent(this, MainActivity::class.java)))
@@ -226,8 +226,7 @@ object SendDown {
 
 // 연결 후 해제: 약속을 어긴 것으로 기록(신뢰도 하락)하고 이 연결로 내던 광고를 멈춤 (연결 화면 '취소' · 홈 3초 누르기 공통)
 fun cancelMatch(context: Context, h: Handoff) {
-    context.store.breakPromise()
-    SeatNetwork.instance.leave(h)
+    SeatNetwork.instance.leave(h)  // 연결은 3초 눌러 끊어야 끝나서 신뢰도는 건드리지 않음
     h.stage = Stage.CANCELLED
     context.store.handoff = null
 }

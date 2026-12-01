@@ -169,8 +169,6 @@ class Store private constructor(private val prefs: SharedPreferences) {
 
     companion object {
         const val WELCOME_POINTS = 500
-        const val BASE_REWARD = 50      // 자리를 넘겨주면 앱이 주는 기본 지급
-        const val TRANSFER = 50         // 자리를 받은 사람 → 넘겨준 사람
         const val ARRIVED_GRACE_MS = 60_000L  // 도착 후 1분은 '도착'으로 보여 주고 그다음 하차역을 지움
 
         // 기록이 없으면 100, 있으면 약속 이행률

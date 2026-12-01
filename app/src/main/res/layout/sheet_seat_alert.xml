@@ -128,16 +128,9 @@
             android:paddingTop="8dp"
             android:paddingBottom="8dp">
 
-            <View
-                android:id="@+id/color"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:importantForAccessibility="no" />
-
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -158,18 +151,8 @@
                     android:textColor="@color/sub"
                     android:textSize="14sp"
                     tools:targetApi="33"
-                    tools:text="같은 색 화면을 든 '남색 코트'를 찾아 3-2 문 오른쪽 자리 앞으로 가세요" />
+                    tools:text="'남색 코트'를 찾아 가세요 · 남색 코트 · 청바지 · 흰 운동화" />
             </LinearLayout>
         </LinearLayout>
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/cert"
-            style="@style/Btn"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="14dp"
-            android:text="내 인증서 보기"
-            android:textSize="17sp"
-            app:cornerRadius="16dp" />
     </LinearLayout>
 </LinearLayout>
