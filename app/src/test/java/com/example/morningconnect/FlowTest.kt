@@ -3,10 +3,12 @@ package com.example.morningconnect
 import android.content.Context
 import android.os.Looper
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -120,7 +122,6 @@ class FlowTest {
     fun home_bottomLookOpensLook_partnerLookShowsPartner() {
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)  // 연결 전에도 하단에
-            assertTrue(a.findViewById<android.view.View>(R.id.navPhoto).isShown)
             assertTrue(a.findViewById<android.view.View>(R.id.navNews).isShown)
             a.findViewById<android.view.View>(R.id.look).performClick()
             assertEquals(LookActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
@@ -136,6 +137,37 @@ class FlowTest {
             assertTrue(a.findViewById<android.view.View>(R.id.news).isShown)
             a.findViewById<android.view.View>(R.id.partnerLook).performClick()
             assertTrue(latestDialog().isShowing)
+        }
+    }
+
+    @Test
+    fun home_swapNeedsBothPresses_thenHomeGoesBack() {
+        val partner = Peer(Look.DEFAULT, 1, 1, device = 42)
+        val h = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; this.partner = partner }
+        store.handoff = h.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val swap = a.findViewById<android.view.View>(R.id.swap)
+            swap.performClick()
+            // 나만 누름: 초록으로 바뀌고 연결은 그대로
+            assertTrue(Handoff.fromJson(store.handoff)!!.swapped)
+            assertTrue(swap.contentDescription.contains("누름"))
+            partnerSwapped(a, 7, h.id)  // 연결 상대가 아닌 폰이 보낸 건 무시
+            assertNotNull(store.handoff)
+            // 상대도 누르면 연결이 끝나고 홈이 원래대로
+            partnerSwapped(a, 42, h.id)
+            assertNull(store.handoff)
+            assertTrue(!swap.isShown)
+            assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            assertEquals("곧 내려요", a.findViewById<TextView>(R.id.centerTitle).text)
+        }
+        // 상대가 먼저 누름: 내가 누르는 순간 끝
+        val h2 = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; this.partner = partner }
+        store.handoff = h2.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            partnerSwapped(a, 42, h2.id)
+            assertTrue(Handoff.fromJson(store.handoff)!!.partnerSwapped)
+            a.findViewById<android.view.View>(R.id.swap).performClick()
+            assertNull(store.handoff)
         }
     }
 

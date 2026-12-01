@@ -22,11 +22,16 @@ class Handoff(
     var stage: Stage = Stage.WAITING,
     var partner: Peer? = null,
 ) {
+    // 자리 교체 완료: 나·상대가 각각 눌렀는지. 둘 다 누르면 연결이 끝남
+    var swapped = false
+    var partnerSwapped = false
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("role", role.name).put("secret", secret)
         .put("dest", destStation).put("stage", stage.name)
         .apply {
             partner?.let { put("pLook", it.look.toJson()).put("pKept", it.kept).put("pTotal", it.total).put("pDev", it.device) }
+            put("swapped", swapped).put("pSwapped", partnerSwapped)
         }
 
     companion object {
@@ -46,7 +51,7 @@ class Handoff(
                     o.getString("id"), Role.valueOf(o.getString("role")), o.getString("secret"),
                     o.getInt("dest"), Stage.valueOf(o.getString("stage")),
                     o.optJSONObject("pLook")?.let { Peer(Look.fromJson(it), o.getInt("pKept"), o.getInt("pTotal"), o.optInt("pDev")) },
-                )
+                ).apply { swapped = o.optBoolean("swapped"); partnerSwapped = o.optBoolean("pSwapped") }
             }.getOrNull()
         }
     }
