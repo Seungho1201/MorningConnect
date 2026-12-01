@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.SecureRandom
 import java.util.Calendar
 import kotlin.math.roundToInt
 
@@ -141,6 +142,13 @@ class Store private constructor(private val prefs: SharedPreferences) {
     var autoSuggest: Boolean
         get() = prefs.getBoolean("autoSuggest", false)
         set(value) = prefs.edit { putBoolean("autoSuggest", value) }
+
+    // 블루투스에서 나를 가리키는 번호. 연결 중이면 앱이 다시 켜져도 같은 번호를 써서 상대가 내 해제·확인 신호를 알아봄.
+    // 연결이 없으면 켤 때마다 새 번호 (한 사람을 오래 추적하지 못하게)
+    fun deviceId(): Int {
+        if (handoff == null || !prefs.contains("me")) prefs.edit { putInt("me", SecureRandom().nextInt()) }
+        return prefs.getInt("me", 0)
+    }
 
     // ---------- 쿠폰 ----------
     fun coupons(): List<JSONObject> {

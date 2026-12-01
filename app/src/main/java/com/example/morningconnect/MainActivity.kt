@@ -242,17 +242,15 @@ class MainActivity : AppCompatActivity() {
             if (stopsFor != cur to destStation) fillStops(cur, clock.dir, destStation)
             placeTrain()
 
-            if (picking) {
-                destTitle.text = "내릴 역을 눌러 주세요"
-                destLeft.text = "닫기"
-            } else if (left == null || d == null) {
+            // 펼쳐도 문구는 그대로, 화살표만 위로 (열림·닫힘)
+            if (left == null || d == null) {
                 destTitle.text = "하차역을 정해 주세요"
                 destLeft.text = "알림 받기"
             } else {
                 destTitle.text = "${Line.at(d.station).name}에서 내려요"
                 destLeft.text = if (left == 0) "지금 내리세요" else "${left}정거장 남음"
             }
-            dest.contentDescription = "${destTitle.text}, ${destLeft.text}"
+            dest.contentDescription = "${destTitle.text}, ${destLeft.text}" + if (picking) ", 역 목록 펼침. 내릴 역을 누르세요" else ""
 
             my.contentDescription = "메뉴, 마이 페이지. 내 포인트 ${store.points.points()}, 신뢰도 ${store.trust}"
         }
@@ -485,7 +483,7 @@ class MainActivity : AppCompatActivity() {
             .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()))
         pickerScroll.updateLayoutParams { height = if (show) minOf(picker.height, PICKER_MAX_DP.dp) else COLLAPSED_DP.dp }
         pickerSettings.isVisible = show
-        destArrow.rotation = if (show) -90f else 0f
+        destArrow.animate().rotation(if (show) -90f else 0f).setDuration(BOARD_ANIM_MS)
         render()
     }
 

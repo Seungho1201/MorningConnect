@@ -220,7 +220,7 @@ fun rssiMeters(rssi: Int) = 10.0.pow((RSSI_1M - rssi) / (10 * PATH_LOSS))
 
 @SuppressLint("MissingPermission")  // SeatService 가 권한을 확인한 뒤에만 start()
 class BleSeatNetwork(private val context: Context) : SeatNetwork {
-    val me = SecureRandom().nextInt()
+    val me = context.store.deviceId()
     private val main = Handler(Looper.getMainLooper())
     private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val seen = HashMap<Int, Long>()            // 폰 번호 → 마지막으로 본 시각

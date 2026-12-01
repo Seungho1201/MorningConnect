@@ -53,6 +53,17 @@ class LogicTest {
     }
 
     @Test
+    fun deviceId_staysWhileConnected_soPartnerStillRecognizesLeave() {
+        val store = Store.get(context)
+        val a = store.deviceId()
+        assertTrue(a != store.deviceId())  // 연결이 없으면 앱을 켤 때마다 새 번호
+        store.handoff = Handoff.create(Role.GIVER, daebang).toJson()
+        val b = store.deviceId()
+        assertEquals(b, store.deviceId())  // 연결 중엔 앱이 다시 켜져도 같은 번호
+        assertEquals(b, BleSeatNetwork(context).me)
+    }
+
+    @Test
     fun josa_picksParticleByFinalConsonant() {
         assertEquals("사당으로", "사당".josa("으로", "로"))
         assertEquals("교대로", "교대".josa("으로", "로"))
