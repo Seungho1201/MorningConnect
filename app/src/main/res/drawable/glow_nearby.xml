@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 자리를 넘기려는 사람 둘레의 파란 빛 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:centerColor="#993478F6"
+        android:endColor="#003478F6"
+        android:gradientRadius="48dp"
+        android:startColor="#CC3478F6"
+        android:type="radial" />
+</shape>

@@ -1,0 +1,621 @@
+package com.example.morningconnect
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseCallback
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertiseSettings
+import android.bluetooth.le.AdvertisingSet
+import android.bluetooth.le.AdvertisingSetCallback
+import android.bluetooth.le.AdvertisingSetParameters
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import kotlin.math.pow
+
+/**
+ * 같은 칸 사람과 BLE 광고만으로 주고받는 메시지 (연결 없이).
+ * 폰마다 지금 상태 하나를 계속 광고하고, 동시에 주변 광고를 스캔해서 상대 상태를 읽는다.
+ *
+ *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
+ *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Scanned(인증서 확인)
+ *   오픈톡:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄
+ *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
+ */
+sealed class SeatMsg {
+    abstract val from: Int   // 보낸 폰의 앱 안 번호 (블루투스 주소는 자꾸 바뀌어서 따로 둠)
+
+    // 평소: 나 여기 있어요 + 룩 (오픈톡 참여자 이름용)
+    class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
+
+    class Offer(override val from: Int, val session: Int, val dest: Int, val giver: Peer) : SeatMsg()
+
+    class Accept(override val from: Int, val session: Int, val receiver: Peer) : SeatMsg()
+
+    class Match(
+        override val from: Int, val session: Int, val receiver: Int, val secret: ByteArray, val confirmed: Boolean,
+    ) : SeatMsg()
+
+    data class Scanned(override val from: Int, val session: Int) : SeatMsg()
+
+    // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
+    data class Leave(override val from: Int, val session: Int) : SeatMsg()
+
+    // 오픈톡: (번호, 내용) 최근 것부터. 받는 쪽은 (보낸 폰, 번호)로 중복을 거름
+    class Talk(override val from: Int, val sender: Peer, val lines: List<Pair<Int, String>>) : SeatMsg()
+
+    // 미니게임: 내 판 상태. 방장은 players 에 참가자 목록(자기가 맨 앞), 참가자는 빈 목록으로 '들어갈게요'
+    data class Game(
+        override val from: Int, val player: Peer, val room: Int, val kind: Int, val seed: Int,
+        val phase: Int, val score: Int, val players: List<Int>,
+    ) : SeatMsg() {
+        val isHost get() = players.firstOrNull() == from
+
+        companion object {
+            const val OPEN = 0
+            const val PLAYING = 1
+            const val DONE = 2
+        }
+    }
+}
+
+/**
+ * 광고에 담는 바이트 형식. 레거시 광고(31바이트)의 제조사 데이터에 들어가도록 최대 [MAX]바이트.
+ * 오픈톡·미니게임은 확장 광고(BLE 5)라 [EXT_MAX]바이트까지.
+ * [MAGIC](2) + 종류(1) + 보낸 폰(4) + 종류별 내용
+ */
+object SeatCodec {
+    // shortcut: 0xFFFF 는 블루투스 SIG 의 테스트용 회사 ID. 출시하려면 할당받은 회사 ID로 바꿔야 함
+    const val COMPANY = 0xFFFF
+    val MAGIC = byteArrayOf('M'.code.toByte(), 'C'.code.toByte())
+    const val MAX = 24
+    const val EXT_MAX = 240  // 확장 광고 한 조각(254바이트)에 들어가게
+
+    private const val PRESENCE: Byte = 0
+    private const val OFFER: Byte = 1
+    private const val ACCEPT: Byte = 2
+    private const val MATCH: Byte = 3
+    private const val SCANNED: Byte = 4
+    private const val TALK: Byte = 5
+    private const val GAME: Byte = 6
+    private const val LEAVE: Byte = 7
+
+    fun encode(m: SeatMsg): ByteArray {
+        val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
+        when (m) {
+            is SeatMsg.Presence -> {
+                b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer)
+                // 열차 위치: 출발역(7비트) + 소요산 방면이면 맨 위 비트, 출발 시각(초)
+                m.clock?.let { c -> b.put((c.origin or if (c.dir == Line.BACKWARD) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()) }
+            }
+            is SeatMsg.Offer -> {
+                b.put(OFFER).putInt(m.from).putInt(m.session)
+                b.put(m.dest.toByte())
+                putPeer(b, m.giver)
+            }
+            is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
+            is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
+                .put(m.secret).put(if (m.confirmed) 1 else 0)
+            is SeatMsg.Scanned -> b.put(SCANNED).putInt(m.from).putInt(m.session)
+            is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
+            is SeatMsg.Talk -> {
+                b.put(TALK).putInt(m.from); putPeer(b, m.sender)
+                // 들어가는 만큼만 (최근 것부터)
+                for ((seq, text) in m.lines) {
+                    val t = text.toByteArray(Charsets.UTF_8)
+                    if (t.size > 255 || b.remaining() < 3 + t.size) break
+                    b.putShort(seq.toShort()).put(t.size.toByte()).put(t)
+                }
+            }
+            is SeatMsg.Game -> {
+                b.put(GAME).putInt(m.from); putPeer(b, m.player)
+                b.putInt(m.room).put(m.kind.toByte()).putInt(m.seed).put(m.phase.toByte()).putInt(m.score)
+                b.put(m.players.size.toByte()); m.players.forEach { b.putInt(it) }
+            }
+        }
+        return b.array().copyOf(b.position())
+    }
+
+    // 모르는 형식이거나 값이 범위를 벗어나면 null
+    fun decode(bytes: ByteArray): SeatMsg? = try {
+        val b = ByteBuffer.wrap(bytes)
+        if (b.get() != MAGIC[0] || b.get() != MAGIC[1]) null
+        else {
+            val type = b.get()
+            val from = b.int
+            when (type) {
+                PRESENCE -> {
+                    val peer = getPeer(b, from)
+                    val clock = if (b.remaining() < 5) null else {
+                        val v = b.get().toInt() and 0xFF
+                        require((v and 0x7F) < Line.size)
+                        TrainClock(v and 0x7F, (b.int.toLong() and 0xFFFFFFFFL) * 1000, if (v and 0x80 != 0) Line.BACKWARD else Line.FORWARD)
+                    }
+                    SeatMsg.Presence(from, peer, clock)
+                }
+                OFFER -> {
+                    val session = b.int
+                    val dest = b.get().toInt()
+                    require(dest in 0 until Line.size)
+                    SeatMsg.Offer(from, session, dest, getPeer(b, from))
+                }
+                ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
+                MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
+                SCANNED -> SeatMsg.Scanned(from, b.int)
+                LEAVE -> SeatMsg.Leave(from, b.int)
+                TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
+                    while (b.hasRemaining()) {
+                        val seq = b.short.toInt() and 0xFFFF
+                        val t = ByteArray(b.get().toInt() and 0xFF).also { b.get(it) }
+                        add(seq to String(t, Charsets.UTF_8))
+                    }
+                })
+                GAME -> {
+                    val peer = getPeer(b, from)
+                    val room = b.int
+                    val kind = b.get().toInt()
+                    val seed = b.int
+                    val phase = b.get().toInt()
+                    val score = b.int
+                    val n = b.get().toInt()
+                    require(kind in MiniGame.entries.indices && phase in 0..2 && n in 0..MiniGame.MAX_PLAYERS)
+                    SeatMsg.Game(from, peer, room, kind, seed, phase, score, List(n) { b.int })
+                }
+                else -> null
+            }
+        }
+    } catch (e: RuntimeException) {
+        null  // 짧거나 잘못된 광고
+    }
+
+    // 룩: 종류마다 1바이트 (색 4비트 + 종류 3비트), 신뢰도: 약속 이행/전체 (각 1바이트)
+    private fun putPeer(b: ByteBuffer, p: Peer) {
+        LookCatalog.categories.forEach { cat ->
+            val item = p.look[cat]
+            val kind = LookCatalog.kinds.getValue(cat).indexOf(item.kind).coerceAtLeast(0)
+            b.put(((item.color shl 3) or kind).toByte())
+        }
+        // 255번이 넘으면 비율을 지키며 줄임
+        val total = p.total.coerceAtMost(255)
+        val kept = if (p.total > 255) p.kept * 255 / p.total else p.kept
+        b.put(kept.toByte()).put(total.toByte())
+    }
+
+    private fun getPeer(b: ByteBuffer, device: Int): Peer {
+        val items = LookCatalog.categories.associateWith { cat ->
+            val v = b.get().toInt() and 0xFF
+            val kind = LookCatalog.kinds.getValue(cat).getOrNull(v and 7)
+            val color = v ushr 3
+            require(kind != null && color in CLOTH_COLORS.indices)
+            Item(color, kind)
+        }
+        val kept = b.get().toInt() and 0xFF
+        val total = b.get().toInt() and 0xFF
+        require(kept <= total)
+        return Peer(Look(items), kept, total, device)
+    }
+
+    fun session(h: Handoff) = h.id.toLong(16).toInt()
+    fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+    fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+}
+
+/**
+ * BLE 로 같은 칸 사람과 주고받는 [SeatNetwork]. [SeatService] 가 켜고 끈다.
+ * 스캔·광고 콜백과 화면 쪽 호출이 모두 메인 스레드에서 돈다.
+ */
+// 신호 세기 → 거리 (로그 거리 경로 손실). shortcut: 폰마다 송수신 세기가 달라 ±몇 m 틀림, 정확해야 하면 기종별 1m 값 보정
+private const val RSSI_1M = -59     // 1m 떨어졌을 때 흔한 신호 세기 (dBm)
+private const val PATH_LOSS = 2.5   // 사람 많은 실내
+fun rssiMeters(rssi: Int) = 10.0.pow((RSSI_1M - rssi) / (10 * PATH_LOSS))
+
+@SuppressLint("MissingPermission")  // SeatService 가 권한을 확인한 뒤에만 start()
+class BleSeatNetwork(private val context: Context) : SeatNetwork {
+    val me = context.store.deviceId()
+    private val main = Handler(Looper.getMainLooper())
+    private val adapter get() = context.getSystemService(BluetoothManager::class.java)?.adapter
+    private val seen = HashMap<Int, Long>()            // 폰 번호 → 마지막으로 본 시각
+    private val listeners = mutableListOf<(SeatMsg) -> Unit>()
+    private val offered = HashSet<Int>()               // 이미 알림을 띄운 세션
+    private val taken = HashSet<Int>()                 // 이미 누군가와 연결된 세션
+    private var current: SeatMsg = presence()
+    private var advCallback: AdvertiseCallback? = null
+    private var scanning = false
+    private val looks = HashMap<Int, Look>()           // 폰 번호 → 그 사람 룩 (오픈톡 이름)
+    private val offers = HashMap<Int, Handoff>()       // 폰 번호 → 그 사람이 지금 넘기려는 자리
+    private val signal = HashMap<Int, ArrayDeque<Pair<Long, Int>>>()  // 폰 번호 → 최근 (받은 시각, 신호 세기 dBm)
+
+    // 앱 화면이 보이는 동안 쉬지 않고 스캔 (상대 알림·거리가 바로 뜨게, 그동안 배터리를 더 씀). App 이 켜고 끔
+    var fastScan = App.visible > 0
+        set(value) {
+            if (field == value) return
+            field = value
+            if (scanning) {
+                runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
+                scanning = false
+                start()
+            }
+        }
+
+    // 받는 사람 쪽: 새 자리 알림 / 그 자리가 다른 사람과 연결됨
+    var onOffer: ((Handoff) -> Unit)? = null
+    var onOfferGone: (() -> Unit)? = null  // 알림이 취소·연결돼 빠졌을 때 (홈이 바로 지우게)
+    var onLeft: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 해제했을 때
+    var onTaken: ((String) -> Unit)? = null
+
+    private val scanCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) = handle(result)
+        override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::handle)
+        override fun onScanFailed(errorCode: Int) {
+            scanning = false
+            Log.w(TAG, "scan failed $errorCode")
+        }
+    }
+
+    // 블루투스가 꺼져 있거나 BLE 광고를 못 하는 폰이면 false
+    fun start(): Boolean {
+        val a = adapter ?: return false
+        if (!a.isEnabled) return false
+        val scanner = a.bluetoothLeScanner ?: return false
+        if (!scanning) {
+            val filter = ScanFilter.Builder()
+                .setManufacturerData(SeatCodec.COMPANY, SeatCodec.MAGIC, byteArrayOf(-1, -1))
+                .build()
+            // 화면이 꺼져도 스캔하려면 필터가 있어야 함. BALANCED: 4초마다 1초씩 (지연 최대 약 4초)
+            val settings = ScanSettings.Builder()
+                .setScanMode(if (fastScan) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED)
+                .apply { if (Build.VERSION.SDK_INT >= 26 && a.isLeExtendedAdvertisingSupported) setLegacy(false) }  // 오픈톡 확장 광고도 받기
+                .build()
+            scanner.startScan(listOf(filter), settings, scanCallback)
+            scanning = true
+        }
+        advertise(if (current is SeatMsg.Presence) presence() else current)  // 그사이 바꾼 룩 반영
+        return a.bluetoothLeAdvertiser != null
+    }
+
+    fun stop() {
+        runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
+        advCallback?.let { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertising(cb) } }
+        advCallback = null
+        if (Build.VERSION.SDK_INT >= 26) extSets.values.forEach { cb -> runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertisingSet(cb) } }
+        extSets.clear()
+        offers.clear()
+        signal.clear()
+        talk.clear()
+        game = null
+        games.clear()
+        scanning = false
+        main.removeCallbacksAndMessages(null)
+    }
+
+    private fun advertise(msg: SeatMsg) {
+        current = msg
+        val advertiser = adapter?.bluetoothLeAdvertiser ?: return
+        advCallback?.let { runCatching { advertiser.stopAdvertising(it) } }
+        val settings = AdvertiseSettings.Builder()
+            .setAdvertiseMode(
+                if (msg is SeatMsg.Presence) AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                else AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
+            )
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+            .setConnectable(false)
+            .build()
+        val data = AdvertiseData.Builder()
+            .addManufacturerData(SeatCodec.COMPANY, SeatCodec.encode(msg))
+            .setIncludeDeviceName(false)
+            .build()
+        val cb = object : AdvertiseCallback() {
+            override fun onStartFailure(errorCode: Int) { Log.w(TAG, "advertise failed $errorCode") }
+        }
+        advCallback = cb
+        runCatching { advertiser.startAdvertising(settings, data, cb) }
+            .onFailure { Log.w(TAG, "advertise failed", it) }
+    }
+
+    // 지금 광고가 이 세션 것이면 평소 상태로
+    private fun idle(session: Int) {
+        val c = current
+        val mine = when (c) {
+            is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
+            is SeatMsg.Match -> c.session; is SeatMsg.Scanned -> c.session; is SeatMsg.Leave -> c.session
+            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game -> return
+        }
+        if (mine == session) advertise(presence())
+    }
+
+    private fun handle(r: ScanResult) {
+        val bytes = r.scanRecord?.getManufacturerSpecificData(SeatCodec.COMPANY) ?: return
+        val msg = SeatCodec.decode(bytes) ?: return
+        if (msg.from == me) return
+        val now = SystemClock.elapsedRealtime()
+        seen[msg.from] = now
+        signal.getOrPut(msg.from) { ArrayDeque() }.apply {
+            addLast(now to r.rssi)
+            while (now - first().first > SIGNAL_MS) removeFirst()
+        }
+        when (msg) {
+            is SeatMsg.Presence -> {
+                looks[msg.from] = msg.peer.look
+                if (offers.remove(msg.from) != null) onOfferGone?.invoke()  // 알림을 취소함
+                // 같은 칸 = 같은 열차라 두 폰에 같은 역이 뜨게: 더 최근에 맞춘 쪽 열차 위치를 따름
+                // shortcut: 지하라 진짜 위치는 모름 (역당 2분 계산). 역사 비콘을 쓰게 되면 그 위치를 기준으로
+                msg.clock?.let { c -> if (c.startedAt / 1000 > context.store.clock.startedAt / 1000) ArrivalAlarm.setClock(context, c) }
+            }
+            is SeatMsg.Offer -> looks[msg.from] = msg.giver.look
+            is SeatMsg.Accept -> looks[msg.from] = msg.receiver.look
+            is SeatMsg.Talk -> looks[msg.from] = msg.sender.look
+            is SeatMsg.Game -> looks[msg.from] = msg.player.look
+            else -> Unit
+        }
+        listeners.toList().forEach { it(msg) }
+        when (msg) {
+            is SeatMsg.Talk -> heard(msg)
+            is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
+            is SeatMsg.Offer -> maybeOffer(msg)
+            is SeatMsg.Match -> {
+                if (offers.values.removeAll { it.id == Handoff.sessionId(msg.session) }) onOfferGone?.invoke()
+                if (taken.add(msg.session) && msg.receiver != me) onTaken?.invoke(Handoff.sessionId(msg.session))
+            }
+            is SeatMsg.Leave -> {
+                idle(msg.session)  // 이 연결로 내던 광고(Match 등)를 멈춤
+                onLeft?.invoke(msg.from, Handoff.sessionId(msg.session))
+            }
+            else -> Unit
+        }
+    }
+
+    private fun maybeOffer(o: SeatMsg.Offer) {
+        if (o.session in taken || !offered.add(o.session)) return
+        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
+        offers[o.from] = h
+        onOffer?.invoke(h)
+    }
+
+    // 지금 '곧 내려요'를 알리는 중인 근처 사람 (폰 번호 순). 취소·연결되거나 안 보이면 빠짐
+    fun offers(): List<Pair<Int, Handoff>> {
+        offers.keys.retainAll(nearby().toSet())
+        return offers.toList().sortedBy { it.first }
+    }
+
+    private fun listen(block: (SeatMsg) -> Unit): SeatNetwork.Cancel {
+        listeners += block
+        return SeatNetwork.Cancel { listeners -= block }
+    }
+
+    private fun myPeer(): Peer {
+        val s = context.store
+        return Peer(s.look, s.promisesKept, s.promisesTotal, me)
+    }
+
+    private fun presence() = SeatMsg.Presence(me, myPeer(), context.store.clock)
+
+    // 최근에 본 근처 폰 번호 (정렬해서 점 순서가 매번 같게)
+    fun nearby(): List<Int> {
+        val now = SystemClock.elapsedRealtime()
+        seen.values.removeAll { now - it > SEEN_MS }
+        return seen.keys.sorted()
+    }
+
+    override fun nearbyCount() = nearby().size
+
+    // 최근 몇 초 신호 세기의 중앙값으로 (몸·벽에 튀는 값 무시)
+    override fun distance(device: Int): Double? {
+        val now = SystemClock.elapsedRealtime()
+        val q = signal[device] ?: return null
+        while (q.isNotEmpty() && now - q.first().first > SIGNAL_MS) q.removeFirst()
+        if (q.isEmpty()) return null
+        return rssiMeters(q.map { it.second }.sorted()[q.size / 2])
+    }
+
+    override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): SeatNetwork.Cancel {
+        val session = SeatCodec.session(handoff)
+        advertise(
+            SeatMsg.Offer(me, session, handoff.destStation, myPeer())
+        )
+        lateinit var stop: SeatNetwork.Cancel
+        stop = listen { m ->
+            if (m !is SeatMsg.Accept || m.session != session) return@listen
+            // 가장 먼저 본 '갈게요' 한 명과 연결. 다른 사람들은 Match 광고를 보고 졌다는 걸 앎
+            stop.cancel()
+            advertise(SeatMsg.Match(me, session, m.from, SeatCodec.bytes(handoff.secret), false))
+            onAccepted(m.receiver)
+        }
+        return SeatNetwork.Cancel { stop.cancel(); if (current is SeatMsg.Offer) idle(session) }
+    }
+
+    override fun accept(handoff: Handoff, onResult: (Boolean) -> Unit): SeatNetwork.Cancel {
+        val session = SeatCodec.session(handoff)
+        advertise(SeatMsg.Accept(me, session, myPeer()))
+        lateinit var stop: SeatNetwork.Cancel
+        val timeout = Runnable { stop.cancel(); idle(session); onResult(false) }
+        stop = listen { m ->
+            if (m !is SeatMsg.Match || m.session != session) return@listen
+            stop.cancel()
+            main.removeCallbacks(timeout)
+            idle(session)
+            val mine = m.receiver == me
+            if (mine) handoff.secret = SeatCodec.hex(m.secret)
+            onResult(mine)
+        }
+        // 넘겨주는 사람이 알림을 거뒀거나 멀어졌으면 응답이 안 옴
+        main.postDelayed(timeout, ACCEPT_TIMEOUT_MS)
+        return SeatNetwork.Cancel { stop.cancel(); main.removeCallbacks(timeout); idle(session) }
+    }
+
+    override fun awaitGiverConfirm(handoff: Handoff, onConfirmed: () -> Unit): SeatNetwork.Cancel {
+        val session = SeatCodec.session(handoff)
+        lateinit var stop: SeatNetwork.Cancel
+        stop = listen { m ->
+            if (m is SeatMsg.Match && m.session == session && m.receiver == me && m.confirmed) {
+                stop.cancel(); onConfirmed()
+            }
+        }
+        return stop
+    }
+
+    override fun confirmGetOff(handoff: Handoff) {
+        val partner = handoff.partner ?: return
+        advertise(SeatMsg.Match(me, SeatCodec.session(handoff), partner.device, SeatCodec.bytes(handoff.secret), true))
+    }
+
+    override fun awaitScan(handoff: Handoff, onScanned: () -> Unit): SeatNetwork.Cancel {
+        val session = SeatCodec.session(handoff)
+        val partner = handoff.partner?.device
+        lateinit var stop: SeatNetwork.Cancel
+        stop = listen { m ->
+            if (m is SeatMsg.Scanned && m.session == session && m.from == partner) {
+                stop.cancel(); onScanned()
+            }
+        }
+        return stop
+    }
+
+    override fun reportScanned(handoff: Handoff) {
+        val session = SeatCodec.session(handoff)
+        advertise(SeatMsg.Scanned(me, session))
+        // 상대가 볼 때까지 잠시 더 광고
+        main.postDelayed({ idle(session) }, SCANNED_LINGER_MS)
+    }
+
+    override fun leave(handoff: Handoff) {
+        val session = SeatCodec.session(handoff)
+        advertise(SeatMsg.Leave(me, session))
+        main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
+    }
+
+    override fun end(handoff: Handoff) {
+        if (current !is SeatMsg.Scanned) idle(SeatCodec.session(handoff))
+    }
+
+    // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──
+
+    class TalkLine(val from: Int, val look: Look, val text: String)
+
+    val talk = mutableListOf<TalkLine>()       // 지금 칸에서 오간 말 (from == me 면 내 말)
+    val blocked = HashSet<Int>()               // 신고한 사람 (이 폰에서만 가림)
+    var onTalk: ((TalkLine) -> Unit)? = null   // 오픈톡 화면이 열려 있을 때
+    private val talkSeen = HashSet<Long>()
+    private var talkSeq = 0
+    private val myLines = ArrayDeque<Triple<Int, String, Long>>()  // 최근 내 말 (번호, 내용, 보낸 시각), 최근 것부터
+
+    // 확장 광고(BLE 5)를 못 하는 폰은 오픈톡 불가
+    val canTalk get() = Build.VERSION.SDK_INT >= 26 && adapter?.isLeExtendedAdvertisingSupported == true
+
+    fun lookOf(id: Int) = looks[id]
+
+    fun say(text: String) {
+        val t = text.trim().take(TALK_CHARS)
+        if (t.isEmpty() || Build.VERSION.SDK_INT < 26) return
+        val now = SystemClock.elapsedRealtime()
+        talkSeq = (talkSeq + 1) and 0xFFFF
+        myLines.addFirst(Triple(talkSeq, t, now))
+        myLines.removeAll { now - it.third > TALK_AIR_MS }
+        addLine(TalkLine(me, context.store.look, t))
+        // 잇달아 말해도 앞의 말이 묻히지 않게 최근 말을 같이 실어 TALK_AIR_MS 동안 광고
+        advertiseExt("talk", SeatMsg.Talk(me, myPeer(), myLines.map { it.first to it.second }), TALK_AIR_MS)
+    }
+
+    private val extSets = HashMap<String, AdvertisingSetCallback>()  // "talk", "game"
+
+    // 레거시 광고(Presence 등)와 따로 도는 확장 광고. 같은 key 는 바꿔 끼우고 msg == null 이면 멈춤. airMs = 0 이면 멈출 때까지
+    private fun advertiseExt(key: String, msg: SeatMsg?, airMs: Long = 0) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val advertiser = adapter?.bluetoothLeAdvertiser ?: return
+        extSets.remove(key)?.let { runCatching { advertiser.stopAdvertisingSet(it) } }
+        if (msg == null) return
+        val params = AdvertisingSetParameters.Builder()
+            .setLegacyMode(false)
+            .setConnectable(false)
+            .setScannable(false)
+            .setInterval(AdvertisingSetParameters.INTERVAL_LOW)
+            .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_MEDIUM)
+            .build()
+        val data = AdvertiseData.Builder()
+            .addManufacturerData(SeatCodec.COMPANY, SeatCodec.encode(msg))
+            .setIncludeDeviceName(false)
+            .build()
+        val cb = object : AdvertisingSetCallback() {
+            override fun onAdvertisingSetStarted(set: AdvertisingSet?, txPower: Int, status: Int) {
+                if (status != AdvertisingSetCallback.ADVERTISE_SUCCESS) Log.w(TAG, "$key advertise failed $status")
+            }
+        }
+        extSets[key] = cb
+        runCatching { advertiser.startAdvertisingSet(params, data, null, null, null, (airMs / 10).toInt(), 0, cb) }
+            .onFailure { Log.w(TAG, "$key advertise failed", it) }
+    }
+
+    private fun heard(m: SeatMsg.Talk) {
+        m.lines.asReversed().forEach { (seq, text) ->  // 오래된 것부터
+            if (talkSeen.add((m.from.toLong() shl 16) or seq.toLong())) addLine(TalkLine(m.from, m.sender.look, text))
+        }
+    }
+
+    private fun addLine(line: TalkLine) {
+        talk += line
+        if (talk.size > TALK_KEEP) talk.removeAt(0)
+        onTalk?.invoke(line)
+    }
+
+    // ── 미니게임: 같은 칸 사람끼리 판을 열고 들어가 같은 문제를 각자 풀고 점수를 비교 ──
+
+    var game: SeatMsg.Game? = null    // 내 판 (없으면 null)
+        private set
+    private val games = HashMap<Int, Pair<SeatMsg.Game, Long>>()  // 폰 번호 → 그 폰의 판 상태, 본 시각
+
+    // 최근에 본 다른 폰들의 판 상태
+    private fun freshGames(): List<SeatMsg.Game> {
+        val now = SystemClock.elapsedRealtime()
+        games.values.removeAll { now - it.second > ROOM_MS }
+        return games.values.map { it.first }
+    }
+
+    // 남이 열고 아직 시작 전인 판
+    fun openRooms() = freshGames().filter { it.isHost && it.phase == SeatMsg.Game.OPEN }
+
+    // 이 판에 있는 다른 사람들 (방장 포함)
+    fun roomPeers(room: Int) = freshGames().filter { it.room == room }
+
+    fun hostGame(kind: MiniGame) = setGame(
+        SeatMsg.Game(me, myPeer(), SecureRandom().nextInt(), kind.ordinal, SecureRandom().nextInt(), SeatMsg.Game.OPEN, 0, listOf(me))
+    )
+
+    fun joinGame(host: SeatMsg.Game) = setGame(host.copy(from = me, player = myPeer(), phase = SeatMsg.Game.OPEN, score = 0, players = emptyList()))
+
+    fun updateGame(phase: Int, score: Int = 0) { game?.let { setGame(it.copy(phase = phase, score = score)) } }
+
+    fun leaveGame() { game = null; advertiseExt("game", null) }
+
+    private fun setGame(g: SeatMsg.Game) { game = g; advertiseExt("game", g) }
+
+    // 방장: 시작 전에는 내 판에 '들어갈게요' 하고 있는 사람들로 참가자 목록을 맞춤 (먼저 온 순서, 정원까지)
+    fun refreshRoom() {
+        val g = game ?: return
+        if (!g.isHost || g.phase != SeatMsg.Game.OPEN) return
+        val joining = freshGames().filter { it.room == g.room && it.players.isEmpty() && it.phase == SeatMsg.Game.OPEN }.map { it.from }
+        val players = (g.players.filter { it == me || it in joining } + joining.filter { it !in g.players })
+            .take(MiniGame.entries[g.kind].maxPlayers)
+        if (players != g.players) setGame(g.copy(players = players))
+    }
+
+    companion object {
+        private const val TAG = "BleSeatNetwork"
+        const val TALK_CHARS = 60          // 한글 60자 = 180바이트라 광고 하나에 들어감
+        const val TALK_AIR_MS = 20_000L    // 말 하나를 광고하는 시간 (BALANCED 스캔이 놓치지 않을 만큼)
+        const val TALK_KEEP = 200
+        const val SEEN_MS = 30_000L
+        const val SIGNAL_MS = 5_000L
+        const val ROOM_MS = 15_000L        // 판 광고가 이만큼 안 보이면 나간 것으로
+        const val ACCEPT_TIMEOUT_MS = 20_000L
+        const val SCANNED_LINGER_MS = 60_000L
+        const val LEAVE_LINGER_MS = 10_000L
+    }
+}

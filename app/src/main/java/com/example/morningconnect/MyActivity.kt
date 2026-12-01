@@ -7,8 +7,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.morningconnect.databinding.ActivityMyBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -21,17 +19,9 @@ import java.util.Locale
 
 class Gift(val name: String, val price: Int, val icon: Int)
 
-// 마이: 포인트·신뢰도, 기프티콘 교환, 임산부 인증, 오늘의 룩
+// 마이: 포인트·신뢰도, 기프티콘 교환, 오늘의 룩
 class MyActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMyBinding
-
-    private val pickProof = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        // 실서비스에서는 서류를 서버에서 확인한 뒤 인증 표시를 붙인다. 지금은 서류를 고르면 기기에 인증으로 기록
-        store.pregnantVerified = true
-        toast("임산부 인증을 마쳤어요")
-        render()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +31,6 @@ class MyActivity : AppCompatActivity() {
         binding.header.set("마이") { finish() }
         binding.history.setOnClickListener { showHistory() }
         binding.allGifts.setOnClickListener { showAllGifts() }
-        binding.pregnant.setOnClickListener { onPregnant() }
         binding.look.setOnClickListener { open<LookActivity>() }
         binding.coupons.setOnClickListener { showCoupons() }
 
@@ -69,8 +58,6 @@ class MyActivity : AppCompatActivity() {
             givenBox.contentDescription = "넘겨준 자리 ${s.seatsGiven}"
             receivedBox.contentDescription = "받은 자리 ${s.seatsReceived}"
             monthBox.contentDescription = "이번 달 ${month.text}"
-            pregnantTitle.text = if (s.pregnantVerified) "임산부 인증 완료" else "임산부 인증"
-            pregnantSub.text = if (s.pregnantVerified) "자리 알림을 먼저 받고 있어요" else "인증 시 자리 알림을 먼저 받아요"
             couponsTitle.text = "내 쿠폰함 ${s.coupons().size}"
         }
     }
@@ -192,26 +179,6 @@ class MyActivity : AppCompatActivity() {
             .setTitle("포인트 내역")
             .setView(ScrollView(this).apply { addView(rows) })
             .setPositiveButton("닫기", null)
-            .show()
-    }
-
-    private fun onPregnant() {
-        if (store.pregnantVerified) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("임산부 인증 완료")
-                .setMessage("같은 칸에서 자리가 나면 먼저 알려 드려요.")
-                .setPositiveButton("확인", null)
-                .setNeutralButton("인증 해제") { _, _ -> store.pregnantVerified = false; render() }
-                .show()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("임산부 인증")
-            .setMessage("임산부 배지나 산모수첩 사진을 올려 주세요.\n인증하면 같은 칸에서 자리가 날 때 먼저 알림을 받아요.")
-            .setPositiveButton("사진 고르기") { _, _ ->
-                pickProof.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            .setNegativeButton("취소", null)
             .show()
     }
 

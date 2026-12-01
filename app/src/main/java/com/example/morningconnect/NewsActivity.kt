@@ -75,7 +75,7 @@ class NewsActivity : AppCompatActivity() {
         val d = store.destination
         binding.header.right.isVisible = left != null && d != null
         if (left != null && d != null) {
-            binding.header.right.text = "${Line2.at(d.station).name}까지 ${TrainClock.minutesFor(left)}분 분량"
+            binding.header.right.text = "${Line.at(d.station).name}까지 ${TrainClock.minutesFor(left)}분 분량"
         }
     }
 

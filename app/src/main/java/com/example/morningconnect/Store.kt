@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.SecureRandom
 import java.util.Calendar
 import kotlin.math.roundToInt
 
@@ -14,7 +15,7 @@ class Destination(val station: Int, val alertBefore: Int, val arrivalAt: Long)
 
 /**
  * 앱 데이터 저장소 (SharedPreferences).
- * 포인트·신뢰도·내역, 오늘의 룩, 하차역, 열차 위치, 임산부 인증, 쿠폰을 기기에 저장한다.
+ * 포인트·신뢰도·내역, 오늘의 룩, 하차역, 열차 위치, 쿠폰을 기기에 저장한다.
  */
 class Store private constructor(private val prefs: SharedPreferences) {
 
@@ -33,7 +34,7 @@ class Store private constructor(private val prefs: SharedPreferences) {
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             PointEntry(o.getLong("t"), o.getInt("a"), o.getString("l"))
-        }.sortedByDescending { it.at }
+        }.asReversed().sortedByDescending { it.at }  // 같은 시각이면 나중에 쌓인 것이 먼저
     }
 
     fun addPoints(amount: Int, label: String, at: Long = System.currentTimeMillis()) {
@@ -81,21 +82,27 @@ class Store private constructor(private val prefs: SharedPreferences) {
     var clock: TrainClock
         get() {
             if (!prefs.contains("startedAt")) prefs.edit { putLong("startedAt", System.currentTimeMillis()) }
-            return TrainClock(
-                prefs.getInt("origin", Line2.indexOf("강남")),
+            val saved = TrainClock(
+                prefs.getInt("origin", Line.indexOf("서울역")),
                 prefs.getLong("startedAt", 0),
-                prefs.getInt("dir", Line2.OUTER),
+                prefs.getInt("dir", Line.FORWARD),
             )
+            // 노선에 끝이 있어서, 종점에 닿으면 한 정거장 시간만큼 섰다가 반대 방향으로 돌아 나옴 (두 폰이 같은 계산)
+            var c = saved
+            val now = System.currentTimeMillis()
+            while (true) {
+                val leave = c.startedAt + (Line.ahead(c.origin, c.dir) + 1) * TrainClock.MS_PER_STOP
+                if (now < leave) break
+                c = TrainClock(Line.step(c.origin, Line.size, c.dir), leave, -c.dir)
+            }
+            if (c !== saved) clock = c
+            return c
         }
         set(value) = prefs.edit {
             putInt("origin", value.origin)
             putLong("startedAt", value.startedAt)
             putInt("dir", value.dir)
         }
-
-    var car: Int
-        get() = prefs.getInt("car", 3)
-        set(value) = prefs.edit { putInt("car", value) }
 
     // ---------- 하차역 ----------
     var destination: Destination?
@@ -112,15 +119,16 @@ class Store private constructor(private val prefs: SharedPreferences) {
             }
         }
 
-    // 하차역까지 남은 정거장. 하차역이 없거나 이미 도착 시각이 지났으면 null (지난 하차역은 지움)
+    // 하차역까지 남은 정거장. 하차역이 없거나, 이미 도착 시각이 지났거나, 지나온 역이면 null (지난 하차역은 지움)
     fun stopsLeft(now: Long = System.currentTimeMillis()): Int? {
         val d = destination ?: return null
-        if (now >= d.arrivalAt + ARRIVED_GRACE_MS) {
+        val c = clock
+        val left = Line.stopsBetween(c.current(now), d.station, c.dir)
+        if (now >= d.arrivalAt + ARRIVED_GRACE_MS || left < 0) {
             destination = null
             return null
         }
-        val c = clock
-        return Line2.stopsBetween(c.current(now), d.station, c.dir)
+        return left
     }
 
     var alertBefore: Int
@@ -135,14 +143,12 @@ class Store private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("autoSuggest", false)
         set(value) = prefs.edit { putBoolean("autoSuggest", value) }
 
-    // ---------- 임산부 ----------
-    var pregnantVerified: Boolean
-        get() = prefs.getBoolean("pregnant", false)
-        set(value) = prefs.edit { putBoolean("pregnant", value) }
-
-    var pregnantPriority: Boolean
-        get() = prefs.getBoolean("pregnantPriority", true)
-        set(value) = prefs.edit { putBoolean("pregnantPriority", value) }
+    // 블루투스에서 나를 가리키는 번호. 연결 중이면 앱이 다시 켜져도 같은 번호를 써서 상대가 내 해제·확인 신호를 알아봄.
+    // 연결이 없으면 켤 때마다 새 번호 (한 사람을 오래 추적하지 못하게)
+    fun deviceId(): Int {
+        if (handoff == null || !prefs.contains("me")) prefs.edit { putInt("me", SecureRandom().nextInt()) }
+        return prefs.getInt("me", 0)
+    }
 
     // ---------- 쿠폰 ----------
     fun coupons(): List<JSONObject> {

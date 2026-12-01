@@ -11,7 +11,27 @@
     <!-- 인증서 스캔 · 사진 찍기 -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- 곧 내려요: 블루투스(BLE)로 같은 칸 사람 찾기 (앱이 뒤에 있어도) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <queries>
         <intent>
@@ -20,6 +40,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -39,7 +60,6 @@
             </intent-filter>
         </activity>
         <!-- 곧 내려요 알림 (넘겨주는 사람) -->
-        <activity android:name=".SendDownActivity" />
         <!-- 새 자리 알림 (받는 사람) -->
         <activity
             android:name=".ReceiveActivity"
@@ -58,6 +78,17 @@
         <activity android:name=".PhotoActivity" />
         <!-- 헤드라인 뉴스 -->
         <activity android:name=".NewsActivity" />
+        <!-- 오픈톡 -->
+        <activity
+            android:name=".TalkActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- 미니게임 -->
+        <activity android:name=".GameActivity" />
+        <!-- 미니게임 한 판 (돌려도 판이 이어지게) -->
+        <activity
+            android:name=".PlayActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
         <!-- 마이 -->
         <activity android:name=".MyActivity" />
 
@@ -66,6 +97,11 @@
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="fullSensor"
             tools:replace="screenOrientation" />
+
+        <service
+            android:name=".SeatService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
 
         <receiver
             android:name=".ArrivalReceiver"

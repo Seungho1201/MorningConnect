@@ -116,14 +116,6 @@
                     android:textSize="15sp"
                     tools:text="2정거장 뒤 사당에서 내릴 예정이에요" />
 
-                <com.example.morningconnect.SeatMapView
-                    android:id="@+id/seatMap"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/box_chip"
-                    android:padding="12dp" />
-
                 <LinearLayout
                     android:id="@+id/giver"
                     android:layout_width="match_parent"

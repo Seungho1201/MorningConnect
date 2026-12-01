@@ -1,5 +1,6 @@
 package com.example.morningconnect
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.example.morningconnect.databinding.ActivityReceiveBinding
@@ -17,12 +18,15 @@ class ReceiveActivity : AppCompatActivity() {
         binding = ActivityReceiveBinding.inflate(layoutInflater)
         setScreen(binding.root, dark = true)
 
-        val saved = savedInstanceState?.getString("handoff")?.let { Handoff.fromJson(JSONObject(it)) }
-        if (saved?.partner != null) {
-            handoff = saved; giver = saved.partner!!
+        // 알림에서 온 자리 알림(BLE) → 화면 회전 등으로 저장된 것 → 체험용 시뮬레이션 순
+        val given = (savedInstanceState?.getString("handoff") ?: intent.getStringExtra(EXTRA_HANDOFF))
+            ?.let { Handoff.fromJson(JSONObject(it)) }?.takeIf { it.partner != null }
+        if (given != null) {
+            handoff = given; giver = given.partner!!
         } else {
+            val sim = SeatNetwork.instance as? SimulatedSeatNetwork ?: run { finish(); return }
             val clock = store.clock
-            val (h, p) = SeatNetwork.instance.incoming(clock.current(), clock.dir, store.car)
+            val (h, p) = sim.incoming(clock.current(), clock.dir)
             handoff = h.apply { partner = p }; giver = p
         }
 
@@ -45,20 +49,12 @@ class ReceiveActivity : AppCompatActivity() {
         val store = store
         val clock = store.clock
         val cur = clock.current()
-        binding.route.text = "${Line2.at(cur).name} → ${Line2.at(Line2.step(cur, 1, clock.dir)).name}"
+        binding.route.text = "${Line.at(cur).name} → ${Line.at(Line.step(cur, 1, clock.dir)).name}"
         binding.carCount.text = "같은 칸 ${SeatNetwork.instance.nearbyCount()}명"
 
-        val door = handoff.seat.doorLabel(handoff.car)
-        binding.title.text = "$door 자리가\n곧 비어요"
-        val stops = Line2.stopsBetween(cur, handoff.destStation, clock.dir)
-        binding.`when`.text = "${stops}정거장 뒤 ${Line2.at(handoff.destStation).name}에서 내릴 예정이에요"
-
-        binding.seatMap.highlight = getColor(R.color.orange)
-        binding.seatMap.label = null
-        binding.seatMap.dashedAisle = false
-        binding.seatMap.aisleText = handoff.seat.posLabel()
-        binding.seatMap.select(handoff.seat.row, handoff.seat.bench)
-        binding.seatMap.contentDescription = "좌석 배치도. $door, ${handoff.seat.posLabel()}"
+        binding.title.text = "같은 칸 자리가\n곧 비어요"
+        val stops = Line.stopsBetween(cur, handoff.destStation, clock.dir).coerceAtLeast(0)
+        binding.`when`.text = "${stops}정거장 뒤 ${Line.at(handoff.destStation).name}에서 내릴 예정이에요"
 
         binding.avatar.look = giver.look
         binding.lookText.text = giver.look.summary()
@@ -82,8 +78,13 @@ class ReceiveActivity : AppCompatActivity() {
             }
             handoff.stage = Stage.MATCHED
             store.handoff = handoff.toJson()
-            open<MatchActivity>()
+            // 연결되면 홈으로 (링 메뉴가 보이고, 가운데 버튼으로 같은 색 화면)
+            open<MainActivity> { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             finish()
         }
+    }
+
+    companion object {
+        const val EXTRA_HANDOFF = "handoff"
     }
 }

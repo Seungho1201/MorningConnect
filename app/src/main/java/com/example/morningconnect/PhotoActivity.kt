@@ -50,7 +50,7 @@ class PhotoActivity : AppCompatActivity() {
     }
 
     private val current get() = store.clock.current()
-    private val next get() = store.clock.let { Line2.step(it.current(), 1, it.dir) }
+    private val next get() = store.clock.let { Line.step(it.current(), 1, it.dir) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,7 +94,7 @@ class PhotoActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val name = Line2.at(station).name
+        val name = Line.at(station).name
         val isCurrent = station == current
         binding.title.text = "${name}역 이곳 사진"
         binding.filters.children.forEach { (it as TextView).pillOn(it.text == filter) }
@@ -124,7 +124,7 @@ class PhotoActivity : AppCompatActivity() {
 
         val other = if (isCurrent) next else current
         val count = repo.forStation(other).size
-        binding.otherTitle.text = if (isCurrent) "다음 역 ${Line2.at(other).name} 사진 미리 보기" else "지금 역 ${Line2.at(other).name} 사진 보기"
+        binding.otherTitle.text = if (isCurrent) "다음 역 ${Line.at(other).name} 사진 미리 보기" else "지금 역 ${Line.at(other).name} 사진 보기"
         binding.otherCount.text = "${count}장"
         binding.upload.contentDescription = "${name}역 사진 올리기"
     }
@@ -202,7 +202,7 @@ class PhotoActivity : AppCompatActivity() {
 
     private fun chooseSource() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("${Line2.at(station).name}역 사진 올리기")
+            .setTitle("${Line.at(station).name}역 사진 올리기")
             .setItems(arrayOf("카메라로 찍기", "앨범에서 고르기")) { _, which ->
                 if (which == 0) {
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
@@ -236,13 +236,13 @@ class PhotoActivity : AppCompatActivity() {
         }
         val stationAt = station
         MaterialAlertDialogBuilder(this)
-            .setTitle("${Line2.at(stationAt).name}역 사진")
+            .setTitle("${Line.at(stationAt).name}역 사진")
             .setView(d.root)
             .setPositiveButton("올리기") { _, _ ->
                 val category = PhotoRepo.CATEGORIES[(d.category.checkedChipId - 1).coerceIn(PhotoRepo.CATEGORIES.indices)]
                 lifecycleScope.launch {
                     runCatching { repo.add(uri, stationAt, category, d.place.text.toString()) }
-                        .onSuccess { toast("사진을 올렸어요"); filter = PhotoRepo.ALL; render() }
+                        .onSuccess { filter = PhotoRepo.ALL; render() }
                         .onFailure { toast(it.message ?: "사진을 올리지 못했어요") }
                     cacheDir.resolve("camera").listFiles()?.forEach { it.delete() }
                 }
