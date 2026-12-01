@@ -15,11 +15,6 @@ fun AppCompatActivity.showSeatAlert(h: Handoff, onClose: () -> Unit) {
     val stops = Line.stopsBetween(clock.current(), h.destStation, clock.dir).coerceAtLeast(0)
     s.title.text = "${stops}정거장 뒤 ${Line.at(h.destStation).name}에서\n자리가 비어요"
     s.where.text = "넘겨주는 분: ${giver.look.summary()}"
-    if (store.points < Store.TRANSFER) {
-        s.go.isEnabled = false
-        s.go.text = "포인트 부족"
-        s.rule.text = "자리를 받으려면 ${Store.TRANSFER}P가 필요해요"
-    }
 
     var pending: SeatNetwork.Cancel? = null
     s.no.setOnClickListener { dialog.dismiss() }
@@ -37,12 +32,10 @@ fun AppCompatActivity.showSeatAlert(h: Handoff, onClose: () -> Unit) {
             store.handoff = h.toJson()
             s.waiting.isVisible = false
             s.going.isVisible = true
-            s.color.background = roundBox(h.color, 18, getColor(R.color.ink), 2)
             val nick = giver.look.nick
-            s.goingText.text = "같은 색 화면을 든 '$nick'${nick.josa("을", "를").removePrefix(nick)} 찾아 가세요"
+            s.goingText.text = "'$nick'${nick.josa("을", "를").removePrefix(nick)} 찾아 가세요 · ${giver.look.summary()}"
         }
     }
-    s.cert.setOnClickListener { dialog.dismiss(); open<MatchActivity>() }
     dialog.setOnDismissListener { pending?.cancel(); onClose() }
     dialog.show()
 }

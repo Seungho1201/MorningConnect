@@ -6,7 +6,9 @@
     android:id="@+id/content"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/home_bg">
+    android:background="@color/home_bg"
+    android:clipChildren="false">
+    <!-- clipChildren=false (여기·menu·bottomNav): 하단 버튼 ↔ 링 메뉴가 서로의 자리까지 날아갈 때 틀 밖에서도 보이게 -->
 
         <!-- 왼쪽 위 메뉴: 마이 페이지 (포인트 · 신뢰도 · 기프티콘 …). 지금은 임시로 숨김 (MainActivity) -->
         <ImageButton
@@ -240,7 +242,8 @@
             android:id="@+id/menu"
             android:layout_width="400dp"
             android:layout_height="400dp"
-            android:layout_gravity="center">
+            android:layout_gravity="center"
+            android:clipChildren="false">
 
             <View
                 android:id="@+id/ring"
@@ -584,6 +587,8 @@
             android:id="@+id/bottomNav"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center"
             android:paddingTop="4dp"
             android:paddingBottom="10dp"

@@ -61,10 +61,7 @@ class ReceiveActivity : AppCompatActivity() {
         binding.trust.text = "신뢰도 ${giver.trust} · 약속 이행 ${giver.kept}/${giver.total}회"
         binding.giver.contentDescription = "넘겨주는 분: ${binding.lookText.text}, ${binding.trust.text}"
 
-        binding.rule.text = "가장 먼저 '갈게요'를 누른 한 명만 연결돼요\n자리를 받으면 ${Store.TRANSFER}P가 상대에게 이동해요"
-        val enough = store.points >= Store.TRANSFER
-        binding.go.isEnabled = enough
-        binding.go.text = if (enough) "갈게요" else "포인트가 부족해요 (${Store.TRANSFER}P 필요)"
+        binding.rule.text = "가장 먼저 '갈게요'를 누른 한 명만 연결돼요"
     }
 
     private fun accept() {
@@ -78,7 +75,7 @@ class ReceiveActivity : AppCompatActivity() {
             }
             handoff.stage = Stage.MATCHED
             store.handoff = handoff.toJson()
-            // 연결되면 홈으로 (링 메뉴가 보이고, 가운데 버튼으로 같은 색 화면)
+            // 연결되면 홈으로 (링 메뉴가 보이고, 상대 룩은 링 메뉴에서)
             open<MainActivity> { addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP) }
             finish()
         }

@@ -21,6 +21,7 @@ import android.view.View
 import android.view.animation.AnticipateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         const val CENTER_BIG = 1.2f  // 연결 전 가운데 버튼 크기
         private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
         private const val BOARD_ANIM_MS = 320L  // 노선 카드 펼치기·접기
+        private const val MOVE_MS = 400L  // 하단 버튼 ↔ 링 칸으로 옮겨 가기
         private const val ROW_DP = 46           // item_stop 한 줄 높이
         private const val NOW_ROW_DP = 56       // 지금 역 줄 높이
         private const val COLLAPSED_DP = ROW_DP + NOW_ROW_DP + ROW_DP  // 접었을 때: 이전·지금·다음
@@ -195,8 +197,8 @@ class MainActivity : AppCompatActivity() {
             if (SendDown.waiting && store.stopsLeft(now) == null) SendDown.cancel(this@MainActivity)
             if (!SendDown.waiting && Handoff.fromJson(store.handoff)?.stage == Stage.WAITING) store.handoff = null
             val waiting = SendDown.waiting
-            // 연결되면 홈에 남아 링 메뉴를 모두 보여 줌. 같은 색 화면은 가운데 버튼으로
-            val matched = Handoff.fromJson(store.handoff)?.takeIf { it.stage in listOf(Stage.MATCHED, Stage.CONFIRMED) }
+            // 연결되면 홈에 남아 링 메뉴를 모두 보여 줌. 가운데 버튼은 3초 눌러 해제만
+            val matched = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }
             showMenus(matched != null)
             // 아이콘: 곧 내려요 ↓ · 알리는 중 없음 · 연결됨 링크
             centerIcon.isVisible = (!waiting && accepting == null) || matched != null
@@ -207,9 +209,11 @@ class MainActivity : AppCompatActivity() {
                         partnerAvatar.look = l
                         partnerLook.contentDescription = "상대 룩, ${l.summary()}"
                     }
-                    centerTitle.text = "연결됐어요"
-                    centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else "눌러서 보기"
-                    center.contentDescription = "연결됐어요. 눌러서 서로 찾기, 3초 길게 누르면 연결 해제"
+                    // 아래 줄은 상대와의 대략 거리 (블루투스 신호 세기, 2초마다 새로)
+                    val far = distanceText(matched.partner?.let { SeatNetwork.instance.distance(it.device) })
+                    centerTitle.text = "연결 완료"
+                    centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else far
+                    center.contentDescription = "연결 완료. 상대 거리 $far. 3초 길게 누르면 연결 해제"
                 }
                 accepting != null -> {
                     centerTitle.text = "연결하는 중"
@@ -326,14 +330,14 @@ class MainActivity : AppCompatActivity() {
     private fun askDisconnect() {
         MaterialAlertDialogBuilder(this)
             .setTitle("연결을 해제할까요?")
-            .setMessage("약속을 지키지 않은 것으로 기록되어 신뢰도가 내려가요.")
+            .setMessage("상대 폰도 함께 연결이 풀려요.")
             .setPositiveButton("해제하기") { _, _ -> disconnect() }
             .setNegativeButton("계속하기", null)
             .show()
     }
 
     private fun disconnect() {
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage in MatchActivity.ACTIVE } ?: return
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
         cancelMatch(this, h)
         binding.center.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         render()
@@ -370,8 +374,9 @@ class MainActivity : AppCompatActivity() {
         v.translationX = (from[0] - to[0]) / s
         v.translationY = (from[1] - to[1]) / s
         v.scaleX = startScale; v.scaleY = startScale
+        // 천천히 출발해 길을 따라 옮겨 가고 도착할 때만 살짝 튐 (Overshoot 는 처음 0.1초에 70%를 가 버려 순간이동처럼 보임)
         v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setStartDelay(0).setDuration(550).setInterpolator(OvershootInterpolator(1.6f)).start()
+            .setStartDelay(0).setDuration(MOVE_MS).setInterpolator(PathInterpolator(0.45f, 0f, 0.25f, 1.2f)).start()
     }
 
     // 가운데 버튼 자리에서 시작해 제자리로 통통 튀어나옴 (링 메뉴 · 링 위 프로필 공통)
@@ -427,7 +432,7 @@ class MainActivity : AppCompatActivity() {
 
     // 상대 룩: 연결된 상대의 옷차림을 크게 (서로 찾을 때)
     private fun showPartnerLook() {
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage in MatchActivity.ACTIVE } ?: return
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
         val p = h.partner ?: return
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -445,20 +450,15 @@ class MainActivity : AppCompatActivity() {
         })
         MaterialAlertDialogBuilder(this)
             .setTitle("상대 룩")
-            .setMessage("이 옷차림의 분을 찾으세요. 두 폰에 같은 색이 떠요.")
+            .setMessage("이 옷차림의 분을 찾으세요.")
             .setView(box)
             .setPositiveButton("확인", null)
-            .setNeutralButton("같은 색 화면") { _, _ -> open<MatchActivity>() }
             .show()
     }
 
     // 링 위 프로필을 누르면 바로 '갈게요' (새 자리 알림 화면 없이). 가장 먼저 누른 한 명만 연결
     private fun acceptOffer(h: Handoff) {
         if (accepting != null) return
-        if (store.points < Store.TRANSFER) {
-            toast("포인트가 부족해요. 자리를 받으려면 ${Store.TRANSFER}P가 필요해요")
-            return
-        }
         accepting = SeatNetwork.instance.accept(h) { ok ->
             accepting = null
             if (ok) {
@@ -573,10 +573,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val h = Handoff.fromJson(store.handoff)
-        if (h != null && h.stage in listOf(Stage.MATCHED, Stage.CONFIRMED)) {
-            open<MatchActivity>()
-            return
-        }
+        if (h != null && h.stage == Stage.MATCHED) return  // 연결 중엔 짧게 눌러도 아무 일 없음 (3초 누르면 해제, 상대 룩은 링 메뉴)
         if (store.stopsLeft() == null) {
             toast("먼저 내릴 역을 정해 주세요")
             showPicker(true)

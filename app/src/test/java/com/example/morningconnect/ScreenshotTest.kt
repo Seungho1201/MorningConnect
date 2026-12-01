@@ -55,16 +55,6 @@ class ScreenshotTest {
     @Test fun mainRotated() = shot<MainActivity>("01b_main_rotated") { it.findViewById<OrbitMenu>(R.id.menu).rotateBy(1) }
     @Test fun receive() = shot<ReceiveActivity>("03_receive")
 
-    @Test fun match() {
-        val h = Handoff.create(Role.GIVER, Line.indexOf("대방")).apply {
-            stage = Stage.MATCHED
-            partner = Peer(Look.DEFAULT.with("상의", Item(3, "코트")).with("하의", Item(0, "바지")).with("가방", Item(0, "백팩")), 42, 43)
-        }
-        Store.get(context).handoff = h.toJson()
-        shot<MatchActivity>("04_match")
-    }
-
-    @Test fun done() = shot<DoneActivity>("05_done")
     @Test fun destination() = shot<DestinationActivity>("06_destination")
     @Test fun look() = shot<LookActivity>("07_look")
     @Test fun photo() = shot<PhotoActivity>("09_photo")

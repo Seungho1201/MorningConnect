@@ -21,6 +21,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * 같은 칸 사람과 BLE 광고만으로 주고받는 메시지 (연결 없이).
@@ -217,6 +218,14 @@ object SeatCodec {
 private const val RSSI_1M = -59     // 1m 떨어졌을 때 흔한 신호 세기 (dBm)
 private const val PATH_LOSS = 2.5   // 사람 많은 실내
 fun rssiMeters(rssi: Int) = 10.0.pow((RSSI_1M - rssi) / (10 * PATH_LOSS))
+
+// 홈 '연결 완료' 아래에 보이는 상대와의 대략 거리
+fun distanceText(m: Double?) = when {
+    m == null -> "거리 재는 중"
+    m < 1.5 -> "바로 옆 · 약 1m"
+    m < 20 -> "약 ${m.roundToInt()}m 거리"
+    else -> "20m 이상 떨어짐"
+}
 
 @SuppressLint("MissingPermission")  // SeatService 가 권한을 확인한 뒤에만 start()
 class BleSeatNetwork(private val context: Context) : SeatNetwork {
@@ -451,49 +460,10 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         return SeatNetwork.Cancel { stop.cancel(); main.removeCallbacks(timeout); idle(session) }
     }
 
-    override fun awaitGiverConfirm(handoff: Handoff, onConfirmed: () -> Unit): SeatNetwork.Cancel {
-        val session = SeatCodec.session(handoff)
-        lateinit var stop: SeatNetwork.Cancel
-        stop = listen { m ->
-            if (m is SeatMsg.Match && m.session == session && m.receiver == me && m.confirmed) {
-                stop.cancel(); onConfirmed()
-            }
-        }
-        return stop
-    }
-
-    override fun confirmGetOff(handoff: Handoff) {
-        val partner = handoff.partner ?: return
-        advertise(SeatMsg.Match(me, SeatCodec.session(handoff), partner.device, SeatCodec.bytes(handoff.secret), true))
-    }
-
-    override fun awaitScan(handoff: Handoff, onScanned: () -> Unit): SeatNetwork.Cancel {
-        val session = SeatCodec.session(handoff)
-        val partner = handoff.partner?.device
-        lateinit var stop: SeatNetwork.Cancel
-        stop = listen { m ->
-            if (m is SeatMsg.Scanned && m.session == session && m.from == partner) {
-                stop.cancel(); onScanned()
-            }
-        }
-        return stop
-    }
-
-    override fun reportScanned(handoff: Handoff) {
-        val session = SeatCodec.session(handoff)
-        advertise(SeatMsg.Scanned(me, session))
-        // 상대가 볼 때까지 잠시 더 광고
-        main.postDelayed({ idle(session) }, SCANNED_LINGER_MS)
-    }
-
     override fun leave(handoff: Handoff) {
         val session = SeatCodec.session(handoff)
         advertise(SeatMsg.Leave(me, session))
         main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
-    }
-
-    override fun end(handoff: Handoff) {
-        if (current !is SeatMsg.Scanned) idle(SeatCodec.session(handoff))
     }
 
     // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──
@@ -615,7 +585,6 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         const val SIGNAL_MS = 5_000L
         const val ROOM_MS = 15_000L        // 판 광고가 이만큼 안 보이면 나간 것으로
         const val ACCEPT_TIMEOUT_MS = 20_000L
-        const val SCANNED_LINGER_MS = 60_000L
         const val LEAVE_LINGER_MS = 10_000L
     }
 }

@@ -1,7 +1,6 @@
 package com.example.morningconnect
 
 import android.content.Context
-import android.content.DialogInterface
 import android.os.Looper
 import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
@@ -42,7 +41,7 @@ class FlowTest {
     private fun latestDialog() = ShadowDialog.getLatestDialog() as AlertDialog
 
     @Test
-    fun giver_notifyMatchConfirmShowCertificate_earns100() {
+    fun giver_notifyThenConnect_centerTapDoesNothing() {
         // 하차역을 정해 두면 홈의 곧 내려요를 누르자마자 같은 칸에 알림 (따로 화면 없음)
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             a.findViewById<android.view.View>(R.id.center).performClick()
@@ -50,41 +49,25 @@ class FlowTest {
             assertEquals(Stage.WAITING, Handoff.fromJson(store.handoff)!!.stage)
             assertEquals("알리는 중", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
             idle(7)
-            // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼이 같은 색 화면을 엶
+            // 연결되면 홈에 남아 링 메뉴가 보이고, 가운데 버튼은 짧게 누르면 아무 일 없음
             assertNull(shadowOf(a).nextStartedActivity)
-            assertEquals("연결됐어요", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
+            assertEquals("연결 완료", a.findViewById<android.widget.TextView>(R.id.centerTitle).text)
             assertTrue(a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             // 연결 애니메이션이 끝나면 버튼은 원래 크기, 메뉴는 제자리
             assertEquals(1f, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
             assertEquals(0f, a.findViewById<android.view.View>(R.id.game).translationX, 0.01f)
             assertEquals(1f, a.findViewById<android.view.View>(R.id.game).alpha, 0.01f)
             a.findViewById<android.view.View>(R.id.center).performClick()
-            assertEquals(MatchActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertNull(shadowOf(a).nextStartedActivity)
+            assertNull(ShadowDialog.getLatestDialog())
         }
         val h = Handoff.fromJson(store.handoff)!!
         assertEquals(Stage.MATCHED, h.stage)
         assertTrue(h.partner != null)
-
-        ActivityScenario.launch(MatchActivity::class.java).onActivity { a ->
-            assertTrue(!a.findViewById<android.view.View>(R.id.cert).isEnabled)
-            a.findViewById<android.view.View>(R.id.step2).performClick()  // 묻는 창 없이 바로
-            idle(1)
-            assertEquals(Stage.CONFIRMED, Handoff.fromJson(store.handoff)!!.stage)
-
-            a.findViewById<android.view.View>(R.id.cert).performClick()
-            idle(6)
-            val next = shadowOf(a).nextStartedActivity
-            assertEquals(DoneActivity::class.java.name, next.component!!.className)
-            assertEquals(Role.GIVER.name, next.getStringExtra(DoneActivity.EXTRA_ROLE))
-        }
-        assertEquals(Store.WELCOME_POINTS + 100, store.points)
-        assertEquals(1, store.seatsGiven)
-        assertEquals(100, store.trust)
-        assertNull(store.handoff)
     }
 
     @Test
-    fun receiver_acceptWaitConfirmByNumber_pays50() {
+    fun receiver_accept_goesHomeConnected() {
         ActivityScenario.launch(ReceiveActivity::class.java).onActivity { a ->
             a.findViewById<android.view.View>(R.id.go).performClick()
             idle(2)
@@ -92,42 +75,7 @@ class FlowTest {
         }
         val h = Handoff.fromJson(store.handoff)!!
         assertEquals(Role.RECEIVER, h.role)
-
-        ActivityScenario.launch(MatchActivity::class.java).onActivity { a ->
-            idle(8) // 넘겨주는 사람의 하차 재확인
-            assertEquals(Stage.CONFIRMED, Handoff.fromJson(store.handoff)!!.stage)
-            assertTrue(a.findViewById<android.view.View>(R.id.cert).isEnabled)
-
-            // 카메라로 상대 인증서 QR 스캔 (번호 입력은 없음): 다른 연결의 QR 은 거절
-            fun scan(text: String) {
-                a.findViewById<android.view.View>(R.id.cert).performClick()
-                val started = shadowOf(a).nextStartedActivityForResult
-                shadowOf(a).receiveResult(started.intent, android.app.Activity.RESULT_OK, android.content.Intent().putExtra("SCAN_RESULT", text))
-                idle(1)
-            }
-            scan(Handoff.create(Role.GIVER, sadang).certificate())
-            assertEquals(Store.WELCOME_POINTS, store.points)
-            scan(h.certificate())
-            assertTrue(generateSequence { shadowOf(a).nextStartedActivity }.any { it.component?.className == DoneActivity::class.java.name })
-        }
-        assertEquals(Store.WELCOME_POINTS - Store.TRANSFER, store.points)
-        assertEquals(1, store.seatsReceived)
-    }
-
-    @Test
-    fun cancelAfterMatch_lowersTrust() {
-        store.handoff = Handoff.create(Role.GIVER, sadang).apply {
-            stage = Stage.MATCHED
-            partner = Peer(Look.DEFAULT, 10, 10)
-        }.toJson()
-        ActivityScenario.launch(MatchActivity::class.java).onActivity { a ->
-            a.findViewById<android.view.View>(R.id.cancel).performClick()
-            latestDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            idle(1)
-        }
-        assertEquals(0, store.trust) // 0/1
-        assertEquals(1, store.promisesTotal)
-        assertNull(store.handoff)
+        assertEquals(Stage.MATCHED, h.stage)
     }
 
     @Test
@@ -205,24 +153,25 @@ class FlowTest {
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             val c = a.findViewById<android.view.View>(R.id.center)
             fun ev(action: Int) = android.view.MotionEvent.obtain(0, 0, action, c.width / 2f, c.height / 2f, 0)
-            // 짧게 누르면 그대로 연결 화면, 연결은 유지
+            // 짧게 누르면 아무 일 없이 연결 유지
             c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
             c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
             idle(1)
-            assertEquals(MatchActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            assertNull(ShadowDialog.getLatestDialog())
             assertTrue(store.handoff != null)
-            // 계속 누르고 있으면 해제, 손을 떼도 연결 화면이 안 열림
+            // 계속 누르고 있으면 해제
             c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
             idle(4)
             assertNull(store.handoff)
             c.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
             idle(1)
+            assertNull(ShadowDialog.getLatestDialog())
             assertNull(shadowOf(a).nextStartedActivity)
             assertTrue(!a.findViewById<android.view.View>(R.id.partnerLook).isShown)
             assertTrue(!a.findViewById<android.view.View>(R.id.holdRing).isShown)
         }
-        assertEquals(1, store.promisesTotal)  // 약속 불이행
-        assertEquals(0, store.trust)
+        assertEquals(0, store.promisesTotal)  // 연결은 끊어야 끝나서 신뢰도는 그대로
+        assertEquals(100, store.trust)
     }
 
     @Test
