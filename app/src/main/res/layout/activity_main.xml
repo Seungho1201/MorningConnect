@@ -88,7 +88,7 @@
             app:layout_constraintTop_toTopOf="@id/line"
             tools:text="같은 칸 7명" />
 
-        <!-- 노선 + 하차역 (한 카드): 이전·지금·다음 역을 세로 선으로(아래가 진행 방향), 맨 아래 줄에 어디서 내리는지.
+        <!-- 노선 + 하차역 (한 카드): 이전·지금·다음 두 역을 세로 선으로(아래가 진행 방향), 맨 아래 줄에 어디서 내리는지.
              펼치면 같은 목록이 그대로 아래로 늘어나 다음 역들이 이어서 보임 (하차역 고르기) -->
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/board"
@@ -105,16 +105,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/line">
 
-            <TextView
-                android:id="@+id/boardLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="현재 이동 중"
-                android:textColor="@color/sub"
-                android:textSize="13sp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-
+            <!-- 펼쳤을 때만 맨 위 오른쪽에 (접으면 사라지고 역 목록이 맨 위로) -->
             <TextView
                 android:id="@+id/pickerSettings"
                 android:layout_width="wrap_content"
@@ -124,23 +115,23 @@
                 android:minHeight="32dp"
                 android:text="알림 설정 ›"
                 android:textColor="@color/ink"
-                android:textSize="13sp"
+                android:textSize="11.7sp"
                 android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="@id/boardLabel"
                 app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="@id/boardLabel" />
+                app:layout_constraintTop_toTopOf="parent" />
 
-            <!-- 역 목록 (이전 역부터 한 바퀴). 접었을 땐 이전·지금·다음 세 줄 높이로 자르고 스크롤 막음 (코드) -->
+            <!-- 역 목록 (이전 역부터 한 바퀴). 접었을 땐 이전·지금·다음 두 역, 네 줄 높이로 자르고 스크롤 막음 (코드) -->
             <androidx.core.widget.NestedScrollView
                 android:id="@+id/pickerScroll"
                 android:layout_width="0dp"
-                android:layout_height="148dp"
+                android:layout_height="194dp"
                 android:layout_marginTop="6dp"
                 android:overScrollMode="never"
+                app:layout_goneMarginTop="0dp"
                 android:scrollbars="none"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/boardLabel">
+                app:layout_constraintTop_toBottomOf="@id/pickerSettings">
 
                 <LinearLayout
                     android:id="@+id/picker"
@@ -201,7 +192,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textSize="16sp"
+                    android:textSize="14.4sp"
                     tools:text="합정에서 내려요" />
 
                 <TextView
@@ -209,7 +200,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/sub"
-                    android:textSize="14sp"
+                    android:textSize="12.6sp"
                     tools:text="1정거장 남음" />
 
                 <ImageView
