@@ -30,7 +30,7 @@ class SeatCodecTest {
     }
 
     @Test
-    fun acceptMatchScannedPresence_roundTrip() {
+    fun acceptMatchSwappedPresence_roundTrip() {
         val a = roundTrip(SeatMsg.Accept(1, 2, peer)) as SeatMsg.Accept
         assertEquals(2, a.session); assertEquals(look, a.receiver.look)
 
@@ -38,7 +38,7 @@ class SeatCodecTest {
         val m = roundTrip(SeatMsg.Match(1, 2, 3, secret, true)) as SeatMsg.Match
         assertEquals(3, m.receiver); assertArrayEquals(secret, m.secret); assertTrue(m.confirmed)
 
-        assertEquals(SeatMsg.Scanned(1, 2), roundTrip(SeatMsg.Scanned(1, 2)))
+        assertEquals(SeatMsg.Swapped(1, 2), roundTrip(SeatMsg.Swapped(1, 2)))
         assertEquals(SeatMsg.Leave(1, 2), roundTrip(SeatMsg.Leave(1, 2)))
         val p = roundTrip(SeatMsg.Presence(9, peer)) as SeatMsg.Presence
         assertEquals(9, p.from); assertEquals(look, p.peer.look); assertNull(p.clock)

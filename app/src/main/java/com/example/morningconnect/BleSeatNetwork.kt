@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * 폰마다 지금 상태 하나를 계속 광고하고, 동시에 주변 광고를 스캔해서 상대 상태를 읽는다.
  *
  *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
- *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Scanned(인증서 확인)
+ *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Swapped(자리 교체 완료)
  *   오픈톡:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄
  *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
  */
@@ -46,7 +46,7 @@ sealed class SeatMsg {
         override val from: Int, val session: Int, val receiver: Int, val secret: ByteArray, val confirmed: Boolean,
     ) : SeatMsg()
 
-    data class Scanned(override val from: Int, val session: Int) : SeatMsg()
+    data class Swapped(override val from: Int, val session: Int) : SeatMsg()
 
     // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
     data class Leave(override val from: Int, val session: Int) : SeatMsg()
@@ -85,7 +85,7 @@ object SeatCodec {
     private const val OFFER: Byte = 1
     private const val ACCEPT: Byte = 2
     private const val MATCH: Byte = 3
-    private const val SCANNED: Byte = 4
+    private const val SWAPPED: Byte = 4
     private const val TALK: Byte = 5
     private const val GAME: Byte = 6
     private const val LEAVE: Byte = 7
@@ -106,7 +106,7 @@ object SeatCodec {
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
                 .put(m.secret).put(if (m.confirmed) 1 else 0)
-            is SeatMsg.Scanned -> b.put(SCANNED).putInt(m.from).putInt(m.session)
+            is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session)
             is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
@@ -151,7 +151,7 @@ object SeatCodec {
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
-                SCANNED -> SeatMsg.Scanned(from, b.int)
+                SWAPPED -> SeatMsg.Swapped(from, b.int)
                 LEAVE -> SeatMsg.Leave(from, b.int)
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
@@ -238,7 +238,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private val taken = HashSet<Int>()                 // 이미 누군가와 연결된 세션
     private var current: SeatMsg = presence()
     private var advCallback: AdvertiseCallback? = null
-    private var scanning = false
+    var scanning = false  // 스캔이 살아 있음 = 같은 칸 찾는 중 (홈 '블루투스 꺼짐' 표시 기준)
+        private set
     private val looks = HashMap<Int, Look>()           // 폰 번호 → 그 사람 룩 (오픈톡 이름)
     private val offers = HashMap<Int, Handoff>()       // 폰 번호 → 그 사람이 지금 넘기려는 자리
     private val signal = HashMap<Int, ArrayDeque<Pair<Long, Int>>>()  // 폰 번호 → 최근 (받은 시각, 신호 세기 dBm)
@@ -259,6 +260,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     var onOffer: ((Handoff) -> Unit)? = null
     var onOfferGone: (() -> Unit)? = null  // 알림이 취소·연결돼 빠졌을 때 (홈이 바로 지우게)
     var onLeft: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 해제했을 때
+    var onSwapped: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 자리 교체 완료를 눌렀을 때
     var onTaken: ((String) -> Unit)? = null
 
     private val scanCallback = object : ScanCallback() {
@@ -290,6 +292,9 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         advertise(if (current is SeatMsg.Presence) presence() else current)  // 그사이 바꾼 룩 반영
         return a.bluetoothLeAdvertiser != null
     }
+
+    // 블루투스가 꺼지면 스캔·광고가 같이 죽음. 주고받던 상태는 두고, 다시 켜지면 start() 로 이어서 찾음
+    fun bluetoothOff() { scanning = false }
 
     fun stop() {
         runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
@@ -335,7 +340,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val c = current
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
-            is SeatMsg.Match -> c.session; is SeatMsg.Scanned -> c.session; is SeatMsg.Leave -> c.session
+            is SeatMsg.Match -> c.session; is SeatMsg.Swapped -> c.session; is SeatMsg.Leave -> c.session
             is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game -> return
         }
         if (mine == session) advertise(presence())
@@ -378,6 +383,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
                 idle(msg.session)  // 이 연결로 내던 광고(Match 등)를 멈춤
                 onLeft?.invoke(msg.from, Handoff.sessionId(msg.session))
             }
+            is SeatMsg.Swapped -> onSwapped?.invoke(msg.from, Handoff.sessionId(msg.session))
             else -> Unit
         }
     }
@@ -464,6 +470,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val session = SeatCodec.session(handoff)
         advertise(SeatMsg.Leave(me, session))
         main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
+    }
+
+    // 누른 뒤 상대가 누를 때까지 계속 알림. 끝나도 상대가 아직 내 신호를 못 받았을 수 있어 잠시 더 알림
+    override fun swapped(handoff: Handoff, done: Boolean) {
+        val session = SeatCodec.session(handoff)
+        advertise(SeatMsg.Swapped(me, session))
+        if (done) main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)
     }
 
     // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──

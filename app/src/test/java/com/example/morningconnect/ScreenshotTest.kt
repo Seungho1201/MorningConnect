@@ -57,7 +57,6 @@ class ScreenshotTest {
 
     @Test fun destination() = shot<DestinationActivity>("06_destination")
     @Test fun look() = shot<LookActivity>("07_look")
-    @Test fun photo() = shot<PhotoActivity>("09_photo")
 
     @Test fun news() {
         context.getSharedPreferences("news", Context.MODE_PRIVATE).edit().putString(

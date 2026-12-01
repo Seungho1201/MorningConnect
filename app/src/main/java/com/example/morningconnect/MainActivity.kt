@@ -109,9 +109,11 @@ class MainActivity : AppCompatActivity() {
             look.setOnClickListener { open<LookActivity>() }
             myLook.setOnClickListener { open<LookActivity>() }
             partnerLook.setOnClickListener { showPartnerLook() }
-            photo.setOnClickListener { open<PhotoActivity>() }
+            swap.setOnClickListener {
+                Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.let { pressSwap(this@MainActivity, it) }
+                render()
+            }
             news.setOnClickListener { open<NewsActivity>() }
-            navPhoto.setOnClickListener { open<PhotoActivity>() }
             navNews.setOnClickListener { open<NewsActivity>() }
             talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
             game.setOnClickListener { nearbyOnly("미니게임", "게임할") { open<GameActivity>() } }
@@ -163,7 +165,7 @@ class MainActivity : AppCompatActivity() {
         SeatService.onOfferInApp = { render() }  // 홈이 떠 있으면 알림 대신 링 위에 바로 띄움
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = { render() }  // 취소되면 바로 사라지게
         SendDown.onMatched = { render() }
-        SeatService.onPartnerLeft = { render() }
+        SeatService.onPartnerChanged = { render() }
         tick.run()
     }
 
@@ -177,7 +179,7 @@ class MainActivity : AppCompatActivity() {
         SeatService.onOfferInApp = null
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = null
         SendDown.onMatched = null
-        SeatService.onPartnerLeft = null
+        SeatService.onPartnerChanged = null
         ticker.removeCallbacks(tick)
         // 빛 애니메이션 멈춤 (돌아오면 다시 그림)
         badges.values.forEach(binding.menu::removeView)
@@ -214,6 +216,9 @@ class MainActivity : AppCompatActivity() {
                     centerTitle.text = "연결 완료"
                     centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else far
                     center.contentDescription = "연결 완료. 상대 거리 $far. 3초 길게 누르면 연결 해제"
+                    // 내가 누르면 초록. 상대도 누르면 연결이 끝나 링이 닫힘
+                    swap.setBackgroundResource(if (matched.swapped) R.drawable.circle_menu_done else R.drawable.circle_menu)
+                    swap.contentDescription = if (matched.swapped) "자리 교체 완료 누름. 상대도 누르면 연결이 끝나요" else "자리 교체 완료. 둘 다 누르면 연결이 끝나요"
                 }
                 accepting != null -> {
                     centerTitle.text = "연결하는 중"
@@ -346,7 +351,7 @@ class MainActivity : AppCompatActivity() {
     private fun popOut(items: List<View>) = with(binding) {
         ring.scaleX = 0.6f; ring.scaleY = 0.6f; ring.alpha = 0f
         ring.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(450).setInterpolator(OvershootInterpolator(1.4f)).start()
-        // 각 메뉴를 조금씩 늦게 출발. 하단에 있던 메뉴(이곳 사진·오늘의 룩·뉴스)는 그 자리에서 링으로 올라옴
+        // 각 메뉴를 조금씩 늦게 출발. 하단에 있던 메뉴(오늘의 룩·뉴스)는 그 자리에서 링으로 올라옴
         val fromBottom = navPairs().associate { (bottom, ringItem) -> ringItem to bottom }
         items.forEachIndexed { i, v ->
             val bottom = fromBottom[v]
@@ -354,11 +359,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 링 6칸 (맨 위부터 시계 방향). 아래쪽 세 칸은 하단 버튼과 같은 순서라 곧장 위로 올라감
-    private fun ringItems() = with(binding) { listOf(partnerLook, talk, news, myLook, photo, game) }
+    // 링 6칸 (맨 위부터 시계 방향). 오늘의 룩·뉴스는 하단 버튼에서 곧장 위로 올라감
+    private fun ringItems() = with(binding) { listOf(partnerLook, talk, news, myLook, swap, game) }
 
     // 하단 버튼 ↔ 링 버튼
-    private fun navPairs() = with(binding) { listOf(look to myLook, navPhoto to photo, navNews to news) }
+    private fun navPairs() = with(binding) { listOf(look to myLook, navNews to news) }
 
     // 화면 위 가운데 좌표 (링의 크기·위치 조정까지 반영)
     private fun centerOnScreen(v: View): FloatArray {
