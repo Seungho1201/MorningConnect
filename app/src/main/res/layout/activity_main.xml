@@ -535,7 +535,7 @@
                 android:layout_height="84dp"
                 android:background="@drawable/circle_menu"
                 android:clickable="true"
-                android:contentDescription="자리 교체 완료"
+                android:contentDescription="교체 완료"
                 android:focusable="true"
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
@@ -565,7 +565,7 @@
                     app:autoSizeMaxTextSize="13sp"
                     app:autoSizeMinTextSize="9sp"
                     app:autoSizeTextType="uniform"
-                    android:text="자리 교체 완료"
+                    android:text="교체 완료"
                     android:textColor="@color/ink"
                     android:textSize="13sp" />
             </LinearLayout>

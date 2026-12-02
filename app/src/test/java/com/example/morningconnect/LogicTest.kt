@@ -144,4 +144,19 @@ class LogicTest {
         assertEquals(0L, list[1].publishedAt)
         assertEquals("12분 전", NewsRepo.ago(1_000_000L, 1_000_000L + 12 * 60_000))
     }
+
+    @Test
+    fun springInterpolator_overshootsThenSettles() {
+        // 교체 완료 버튼 뒤집기: 애플 springDuration 0.5초 · bounce 0.3 과 같게 살짝 넘쳤다 멈춤
+        val s = SpringInterpolator(500, 0.3f)
+        assertEquals(0f, s.getInterpolation(0f), 0.001f)
+        assertEquals(1f, s.getInterpolation(1f), 0.001f)
+        val peak = (0..200).maxOf { s.getInterpolation(it / 200f) }
+        assertTrue("peak $peak", peak in 1.02f..1.08f)  // 감쇠비 0.7 → 약 4.6% 넘침
+        assertEquals(1f, s.getInterpolation(0.98f), 0.01f)  // 끝은 거의 멈춰 있음
+        // 실제 값(1.13초 · 0.4): 처음 뒷면(1)에 닿는 때가 약 0.5초 = 예전 0.4초보다 20% 느림
+        val flip = SpringInterpolator(1130, 0.4f)
+        val arrive = (0..1000).first { flip.getInterpolation(it / 1000f) >= 1f } / 1000f * flip.totalMs
+        assertEquals(500f, arrive, 30f)
+    }
 }

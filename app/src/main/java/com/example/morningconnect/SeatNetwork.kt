@@ -29,6 +29,9 @@ interface SeatNetwork {
     // 자리 교체 완료를 누름: 상대에게 알림. done = 둘 다 눌러 끝남 (잠시 더 알리고 멈춤)
     fun swapped(handoff: Handoff, done: Boolean) {}
 
+    // 교체 완료를 다시 눌러 취소: 상대에게 알림
+    fun unswapped(handoff: Handoff) {}
+
     fun interface Cancel { fun cancel() }
 
     companion object {

@@ -14,6 +14,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -69,7 +70,7 @@ class SeatService : Service() {
         net.onOffer = ::notifyOffer
         net.onTaken = { id -> getSystemService(NotificationManager::class.java).cancel(TAG, id.hashCode()) }
         net.onLeft = ::partnerLeft
-        net.onSwapped = { from, session -> partnerSwapped(this, from, session) }
+        net.onSwapped = { from, session, on -> partnerSwapped(this, from, session, on) }
         SeatNetwork.instance = net
         // 앱이 다시 켜져도, 자리 교체 완료를 눌러 둔 상태면 상대에게 계속 알림
         Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.swapped }?.let { net.swapped(it, done = false) }
@@ -156,6 +157,9 @@ class SeatService : Service() {
         }
 
         val running get() = (SeatNetwork.instance as? BleSeatNetwork)?.scanning == true
+
+        // 둘 다 교체 완료를 눌러 끝난 시각 (홈 가운데 버튼이 잠깐 초록 '교체 완료!')
+        var swapDoneAt = 0L
 
         // 알림 대신 화면 안에서 자리 알림을 받을 화면 (미니게임 중)
         var onOfferInApp: ((Handoff) -> Unit)? = null
@@ -248,16 +252,25 @@ fun pressSwap(context: Context, h: Handoff) {
     context.store.handoff = h.toJson()
 }
 
-// 연결된 상대가 자리 교체 완료를 누름. 지금 연결 상대가 보낸 것만 믿음 (광고가 반복돼 여러 번 들어옴)
-fun partnerSwapped(context: Context, from: Int, session: String) {
+// 교체 완료를 다시 눌러 취소 (아직 상대가 안 눌렀을 때만 가능, 둘 다 누르면 바로 끝나므로)
+fun cancelSwap(context: Context, h: Handoff) {
+    if (!h.swapped) return
+    h.swapped = false
+    SeatNetwork.instance.unswapped(h)
+    context.store.handoff = h.toJson()
+}
+
+// 연결된 상대가 교체 완료를 누름(on)·취소함. 지금 연결 상대가 보낸 것만 믿음 (광고가 반복돼 여러 번 들어옴)
+fun partnerSwapped(context: Context, from: Int, session: String, on: Boolean = true) {
     val h = Handoff.fromJson(context.store.handoff) ?: return
-    if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from || h.partnerSwapped) return
-    h.partnerSwapped = true
-    if (h.swapped) finishSwap(context, h) else context.store.handoff = h.toJson()
+    if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from || h.partnerSwapped == on) return
+    h.partnerSwapped = on
+    if (h.swapped && on) finishSwap(context, h) else context.store.handoff = h.toJson()
     SeatService.onPartnerChanged?.invoke()
 }
 
 private fun finishSwap(context: Context, h: Handoff) {
     SeatNetwork.instance.swapped(h, done = true)
     context.store.handoff = null
+    SeatService.swapDoneAt = SystemClock.elapsedRealtime()
 }
