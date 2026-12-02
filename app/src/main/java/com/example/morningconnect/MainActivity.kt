@@ -2,7 +2,6 @@ package com.example.morningconnect
 
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
-import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -20,10 +19,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.AnticipateInterpolator
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
-import android.view.animation.PathInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -39,12 +34,6 @@ import com.example.morningconnect.databinding.ActivityMainBinding
 import com.example.morningconnect.databinding.ItemOfferBinding
 import com.example.morningconnect.databinding.ItemStopBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.ln
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 // 홈 (고정 화면): 왼쪽 위 메뉴(마이), 지금 역, 하차역, 돌릴 수 있는 원형 메뉴
 class MainActivity : AppCompatActivity() {
@@ -52,8 +41,7 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_SEND_DOWN = "sendDown"
         const val CENTER_BIG = 1.2f  // 연결 전 가운데 버튼 크기
         private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
-        private const val BOARD_ANIM_MS = 320L  // 노선 카드 펼치기·접기
-        private const val MOVE_MS = 400L  // 하단 버튼 ↔ 링 칸으로 옮겨 가기
+        private const val PRESS_MS = 250L  // 가운데 버튼 누를 때 스프링 길이 (손에 바로 반응하게 기본 0.5초보다 짧게)
         private const val CELEBRATE_MS = 2_500L  // 교체가 끝나면 가운데 버튼이 초록에서 원래 색으로 돌아오는 시간
         // 교체 완료 버튼 뒤집기 = 애플 UIView.animate(springDuration: 1.13, bounce: 0.4).
         // 뒷면까지 0.5초(예전 0.4초보다 20% 느리게), 그 뒤 약 17° 더 돌았다 돌아오며 멈춤 (bounce 0 = 안 튕김, 1에 가까울수록 많이)
@@ -174,8 +162,7 @@ class MainActivity : AppCompatActivity() {
             menuFitted = true
         } else {
             // 노선 카드가 펼쳐지고 접힐 때 같은 속도로 따라감 (한 번에 튀지 않게)
-            m.animate().scaleX(scale).scaleY(scale).translationY(drop)
-                .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()).start()
+            m.animate().scaleX(scale).scaleY(scale).translationY(drop).spring(Spring.SMOOTH).start()
         }
     }
 
@@ -320,7 +307,7 @@ class MainActivity : AppCompatActivity() {
         if (first) {
             center.scaleX = scale; center.scaleY = scale
         } else {
-            center.animate().scaleX(scale).scaleY(scale).setDuration(450).setInterpolator(OvershootInterpolator(2f)).start()
+            center.animate().scaleX(scale).scaleY(scale).spring(Spring.BOUNCY).start()
             if (show) menu.doOnPreDraw { popOut(items) }
             // 링에서 내려오는 하단 버튼이 가운데 버튼 밑으로 지나가게: 내려오는 동안만 하단 줄을 아래 층으로
             // (평소엔 위 층: 링 메뉴 영역이 하단 버튼 터치를 가로채지 않게. 도중에 다시 연결되면 위에서 바로 되돌림)
@@ -353,8 +340,9 @@ class MainActivity : AppCompatActivity() {
     // 지금 크기(연결 전 1.2배 · 연결 후 1배)에서 10% 줄였다가, 떼면 살짝 튕기며 돌아옴
     private fun press(down: Boolean) {
         val s = (if (menusShown == true) 1f else CENTER_BIG) * (if (down) PRESSED else 1f)
-        binding.center.animate().scaleX(s).scaleY(s).setStartDelay(0).setDuration(if (down) 100 else 250)
-            .setInterpolator(if (down) DecelerateInterpolator() else OvershootInterpolator(3f)).start()
+        // 누를 때는 안 튕기게, 뗄 때는 통통
+        binding.center.animate().scaleX(s).scaleY(s).setStartDelay(0)
+            .run { if (down) spring(Spring.SNAPPY, PRESS_MS) else spring(Spring.BOUNCY, PRESS_MS + 50) }.start()
     }
 
     private fun startHold() {
@@ -391,7 +379,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun popOut(items: List<View>) = with(binding) {
         ring.scaleX = 0.6f; ring.scaleY = 0.6f; ring.alpha = 0f
-        ring.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(450).setInterpolator(OvershootInterpolator(1.4f)).start()
+        ring.animate().scaleX(1f).scaleY(1f).alpha(1f).spring(Spring.BOUNCY).start()
         // 각 메뉴를 조금씩 늦게 출발. 하단에 있던 메뉴(오늘의 룩·뉴스)는 그 자리에서 링으로 올라옴
         val fromBottom = navPairs().associate { (bottom, ringItem) -> ringItem to bottom }
         items.forEachIndexed { i, v ->
@@ -406,11 +394,8 @@ class MainActivity : AppCompatActivity() {
         flipping = true
         swap.cameraDistance = 3000 * resources.displayMetrics.density  // 원근을 조금 줘서 어느 쪽으로 뒤집히는지 보이게 (너무 가까우면 크게 일그러짐)
         // 반 바퀴(0→180°)를 스프링으로: 끝에서 살짝 더 돌았다 돌아오며 멈춤
-        val spring = SpringInterpolator(FLIP_MS, FLIP_BOUNCE)
         var back = false
-        flip = ValueAnimator.ofFloat(0f, 180f).apply {
-            duration = spring.totalMs
-            interpolator = spring
+        flip = ValueAnimator.ofFloat(0f, 180f).spring(FLIP_BOUNCE, FLIP_MS).apply {
             addUpdateListener {
                 val deg = it.animatedValue as Float
                 // 90°(옆모습)를 넘으면 뒷면: 배경을 바꾸고 -90°부터 이어서 그림 (글자가 거울처럼 뒤집혀 보이지 않게)
@@ -434,6 +419,7 @@ class MainActivity : AppCompatActivity() {
     private fun celebrate(ms: Long) {
         val bg = binding.center.background.mutate() as GradientDrawable  // 테두리는 그대로, 안쪽 색만
         celebrate = ValueAnimator.ofArgb(getColor(R.color.green), getColor(R.color.white)).apply {
+            interpolator = SpringInterpolator(Spring.MS, Spring.SMOOTH)  // 색이라 안 튕기게. 모양만 쓰고 길이는 남은 시간에 맞춤
             duration = ms
             addUpdateListener { bg.setColor(it.animatedValue as Int) }
             doOnEnd { celebrate = null; render() }
@@ -461,9 +447,9 @@ class MainActivity : AppCompatActivity() {
         v.translationX = (from[0] - to[0]) / s
         v.translationY = (from[1] - to[1]) / s
         v.scaleX = startScale; v.scaleY = startScale
-        // 천천히 출발해 길을 따라 옮겨 가고 도착할 때만 살짝 튐 (Overshoot 는 처음 0.1초에 70%를 가 버려 순간이동처럼 보임)
+        // 멈춘 채 출발해 길을 따라 옮겨 가고 도착할 때 살짝 튐
         v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setStartDelay(0).setDuration(MOVE_MS).setInterpolator(PathInterpolator(0.45f, 0f, 0.25f, 1.2f)).withEndAction(onEnd).start()
+            .setStartDelay(0).spring(Spring.BOUNCY).withEndAction(onEnd).start()
     }
 
     // 가운데 버튼 자리에서 시작해 제자리로 통통 튀어나옴 (링 메뉴 · 링 위 프로필 공통)
@@ -471,14 +457,14 @@ class MainActivity : AppCompatActivity() {
         v.translationX = toCenterX(v); v.translationY = toCenterY(v)
         v.scaleX = 0.3f; v.scaleY = 0.3f; v.alpha = 0f
         v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
-            .setStartDelay(delay).setDuration(550).setInterpolator(OvershootInterpolator(2.2f)).start()
+            .setStartDelay(delay).spring(Spring.BOUNCY).start()
     }
 
-    // 반대로: 살짝 밖으로 당겼다가 가운데 버튼으로 빨려 들어가며 사라지고, 끝나면 지움
+    // 반대로: 가운데 버튼으로 빨려 들어가며 사라지고, 끝나면 지움 (투명도가 0 아래로 넘치지 않게 안 튕김)
     private fun popIntoCenter(v: View) {
         v.animate().cancel()
         v.animate().translationX(toCenterX(v)).translationY(toCenterY(v)).scaleX(0.3f).scaleY(0.3f).alpha(0f)
-            .setStartDelay(0).setDuration(450).setInterpolator(AnticipateInterpolator(2f))
+            .setStartDelay(0).spring(Spring.SMOOTH)
             .withEndAction { binding.menu.removeView(v) }.start()
     }
 
@@ -567,10 +553,10 @@ class MainActivity : AppCompatActivity() {
             .setOrdering(TransitionSet.ORDERING_TOGETHER)
             .addTransition(ChangeBounds()).addTransition(Fade())
             .excludeChildren(pickerScroll, true)
-            .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()))
+            .apply { SpringInterpolator(Spring.MS, Spring.SMOOTH).let { setInterpolator(it).setDuration(it.totalMs) } })
         pickerScroll.updateLayoutParams { height = if (show) minOf(picker.height, PICKER_MAX_DP.dp) else COLLAPSED_DP.dp }
         pickerSettings.isVisible = show
-        destArrow.animate().rotation(if (show) -90f else 0f).setDuration(BOARD_ANIM_MS)
+        destArrow.animate().rotation(if (show) -90f else 0f).spring(Spring.SMOOTH)
         render()
     }
 
@@ -716,19 +702,3 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 }
-
-// 애플 UIView.animate(springDuration:bounce:) 와 같은 스프링 (SwiftUI Spring(duration:bounce:) 공식):
-// 고유 진동 주기 = duration, 감쇠비 = 1 - bounce. 0 → 1 로 가며 bounce 만큼 넘쳤다 돌아와 멈춤. 0 < bounce < 1
-class SpringInterpolator(durationMs: Long, bounce: Float) : TimeInterpolator {
-    private val w = 2 * PI / (durationMs / 1000.0)
-    private val z = 1.0 - bounce
-    private val wd = w * sqrt(1 - z * z)
-    val totalMs = (ln(200.0) / (z * w) * 1000).toLong()  // 흔들림이 0.5% 아래로 잦아들 때까지 (그 뒤는 눈에 안 보임)
-
-    override fun getInterpolation(f: Float): Float {
-        if (f >= 1f) return 1f
-        val t = f * totalMs / 1000.0
-        return (1 - exp(-z * w * t) * (cos(wd * t) + z * w / wd * sin(wd * t))).toFloat()
-    }
-}
-
