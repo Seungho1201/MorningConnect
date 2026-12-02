@@ -39,6 +39,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_SEND_DOWN = "sendDown"
+        const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
         const val CENTER_BIG = 1.2f  // 연결 전 가운데 버튼 크기
         private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
         private const val PRESS_MS = 250L  // 가운데 버튼 누를 때 스프링 길이 (손에 바로 반응하게 기본 0.5초보다 짧게)
@@ -136,18 +137,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
-        if (savedInstanceState == null) sendDownFrom(intent)
+        if (savedInstanceState == null) fromNotification(intent)
     }
 
     // 하차 알림의 '같은 칸에 알리기'
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        sendDownFrom(intent)
+        fromNotification(intent)
     }
 
-    private fun sendDownFrom(intent: Intent) {
+    // 알림에서 온 요청: 하차 알림의 '같은 칸에 알리기', 실시간 알림의 '바로 연결'(링 위 프로필을 누른 것과 같음)
+    private fun fromNotification(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_SEND_DOWN, false) && !SendDown.waiting) onSendDown()
+        intent.getStringExtra(EXTRA_ACCEPT)?.let { id ->
+            val h = (SeatNetwork.instance as? BleSeatNetwork)?.offers()?.firstOrNull { it.second.id == id }?.second
+            if (h != null && store.handoff == null) acceptOffer(h) else toast("그 자리 알림은 이미 끝났어요")
+        }
         intent.removeExtra(EXTRA_SEND_DOWN)
+        intent.removeExtra(EXTRA_ACCEPT)
     }
 
     // 원형 메뉴(400x400dp)를 남는 공간(폭·높이)에 맞게 줄임. 고정 화면이라 작은 폰에서도 스크롤 없이 다 보이게
