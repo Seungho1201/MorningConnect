@@ -167,4 +167,24 @@ class LogicTest {
         val dt = 0.002f
         assertEquals(4f, fling.getInterpolation(dt * 1000 / fling.totalMs) / dt, 0.3f)
     }
+
+    @Test
+    fun liveUpdate_nearbyCountThenSeatOffer() {
+        // 켜져 있는 동안의 실시간 알림: 평소엔 같은 칸 인원, 누가 '곧 내려요'를 알리면 그 자리
+        assertEquals("2명", SeatService.live(2, null).chip)
+        val h = Handoff.create(Role.RECEIVER, Line.indexOf("대방"))
+        val offer = SeatService.live(2, h)
+        assertEquals("자리", offer.chip)
+        assertEquals(h.id, offer.offerId)  // '바로 연결'이 이 자리 알림으로 연결
+        // 내가 '곧 내려요'를 알리는 중이면 인원 대신 연결 중
+        val sending = SeatService.live(1, null, sendingTo = Line.indexOf("창동"))
+        assertEquals("연결 중", sending.title)
+        assertEquals("연결 중", sending.chip)
+        assertTrue(sending.text.startsWith("창동에서"))
+        // 연결되면 연결 완료 + 상대 거리
+        val matched = SeatService.live(1, null, partnerFar = "바로 옆 · 약 1m")
+        assertEquals("연결 완료", matched.chip)
+        assertEquals("상대 바로 옆 · 약 1m", matched.text)
+        assertTrue(offer.text.startsWith("대방에서"))
+    }
 }
