@@ -158,5 +158,13 @@ class LogicTest {
         val flip = SpringInterpolator(1130, 0.4f)
         val arrive = (0..1000).first { flip.getInterpolation(it / 1000f) >= 1f } / 1000f * flip.totalMs
         assertEquals(500f, arrive, 30f)
+        // 안 튕김(SMOOTH): 넘치지 않고 끝에 닿음
+        val smooth = SpringInterpolator(Spring.MS, Spring.SMOOTH)
+        assertTrue((0..200).all { smooth.getInterpolation(it / 200f) <= 1.0001f })
+        assertEquals(1f, smooth.getInterpolation(0.98f), 0.01f)
+        // 처음 속도(손을 뗄 때 속도): 시작 기울기가 그 속도
+        val fling = SpringInterpolator(Spring.MS, Spring.SNAPPY, velocity = 4f)
+        val dt = 0.002f
+        assertEquals(4f, fling.getInterpolation(dt * 1000 / fling.totalMs) / dt, 0.3f)
     }
 }
