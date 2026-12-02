@@ -33,6 +33,7 @@ class FlowTest {
         Store.resetForTest()
         context = ApplicationProvider.getApplicationContext()
         SendDown.cancel(context)
+        SeatService.swapDoneAt = 0L
         store = Store.get(context)
         val now = System.currentTimeMillis()
         store.clock = TrainClock(Line.indexOf("서울역"), now, Line.FORWARD)
@@ -148,9 +149,17 @@ class FlowTest {
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             val swap = a.findViewById<android.view.View>(R.id.swap)
             swap.performClick()
-            // 나만 누름: 초록으로 바뀌고 연결은 그대로
+            idle(2)  // 뒤집기 애니메이션(스프링)이 멈출 때까지
+            // 나만 누름: 뒤집혀 초록 뒷면이 나오고 연결은 그대로
             assertTrue(Handoff.fromJson(store.handoff)!!.swapped)
             assertTrue(swap.contentDescription.contains("누름"))
+            assertEquals(0f, swap.rotationY, 0.01f)
+            // 초록일 때 다시 누르면 취소하고 원래 모양으로, 또 누르면 다시 초록
+            swap.performClick(); idle(2)
+            assertTrue(!Handoff.fromJson(store.handoff)!!.swapped)
+            assertTrue(!swap.contentDescription.contains("누름"))
+            swap.performClick(); idle(2)
+            assertTrue(Handoff.fromJson(store.handoff)!!.swapped)
             partnerSwapped(a, 7, h.id)  // 연결 상대가 아닌 폰이 보낸 건 무시
             assertNotNull(store.handoff)
             // 상대도 누르면 연결이 끝나고 홈이 원래대로
@@ -158,12 +167,20 @@ class FlowTest {
             assertNull(store.handoff)
             assertTrue(!swap.isShown)
             assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)
+            // 가운데 버튼이 초록 '교체 완료!'에서 2.5초에 걸쳐 원래대로
+            assertEquals("교체 완료!", a.findViewById<TextView>(R.id.centerTitle).text)
+            idle(3)
             assertEquals("곧 내려요", a.findViewById<TextView>(R.id.centerTitle).text)
+            // 하단 버튼이 가운데 버튼 밑으로 내려온 뒤 하단 줄은 다시 위 층 (터치를 받게)
+            assertEquals(0f, a.findViewById<android.view.View>(R.id.bottomNav).translationZ, 0.01f)
         }
         // 상대가 먼저 누름: 내가 누르는 순간 끝
         val h2 = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; this.partner = partner }
         store.handoff = h2.toJson()
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            partnerSwapped(a, 42, h2.id)
+            partnerSwapped(a, 42, h2.id, on = false)  // 상대가 다시 눌러 취소
+            assertTrue(!Handoff.fromJson(store.handoff)!!.partnerSwapped)
             partnerSwapped(a, 42, h2.id)
             assertTrue(Handoff.fromJson(store.handoff)!!.partnerSwapped)
             a.findViewById<android.view.View>(R.id.swap).performClick()

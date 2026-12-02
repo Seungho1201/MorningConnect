@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
  * 폰마다 지금 상태 하나를 계속 광고하고, 동시에 주변 광고를 스캔해서 상대 상태를 읽는다.
  *
  *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
- *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Swapped(자리 교체 완료)
+ *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Swapped(교체 완료 누름·취소)
  *   오픈톡:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄
  *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
  */
@@ -46,7 +46,7 @@ sealed class SeatMsg {
         override val from: Int, val session: Int, val receiver: Int, val secret: ByteArray, val confirmed: Boolean,
     ) : SeatMsg()
 
-    data class Swapped(override val from: Int, val session: Int) : SeatMsg()
+    data class Swapped(override val from: Int, val session: Int, val on: Boolean = true) : SeatMsg()  // on=false: 다시 눌러 취소
 
     // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
     data class Leave(override val from: Int, val session: Int) : SeatMsg()
@@ -106,7 +106,7 @@ object SeatCodec {
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
                 .put(m.secret).put(if (m.confirmed) 1 else 0)
-            is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session)
+            is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session).put(if (m.on) 1 else 0)
             is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
@@ -151,7 +151,7 @@ object SeatCodec {
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
-                SWAPPED -> SeatMsg.Swapped(from, b.int)
+                SWAPPED -> SeatMsg.Swapped(from, b.int, b.get().toInt() != 0)
                 LEAVE -> SeatMsg.Leave(from, b.int)
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
@@ -260,7 +260,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     var onOffer: ((Handoff) -> Unit)? = null
     var onOfferGone: (() -> Unit)? = null  // 알림이 취소·연결돼 빠졌을 때 (홈이 바로 지우게)
     var onLeft: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 해제했을 때
-    var onSwapped: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 자리 교체 완료를 눌렀을 때
+    var onSwapped: ((from: Int, session: String, on: Boolean) -> Unit)? = null  // 연결된 상대가 교체 완료를 누름(on)·취소함
     var onTaken: ((String) -> Unit)? = null
 
     private val scanCallback = object : ScanCallback() {
@@ -383,7 +383,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
                 idle(msg.session)  // 이 연결로 내던 광고(Match 등)를 멈춤
                 onLeft?.invoke(msg.from, Handoff.sessionId(msg.session))
             }
-            is SeatMsg.Swapped -> onSwapped?.invoke(msg.from, Handoff.sessionId(msg.session))
+            is SeatMsg.Swapped -> onSwapped?.invoke(msg.from, Handoff.sessionId(msg.session), msg.on)
             else -> Unit
         }
     }
@@ -477,6 +477,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val session = SeatCodec.session(handoff)
         advertise(SeatMsg.Swapped(me, session))
         if (done) main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)
+    }
+
+    // 다시 눌러 취소: 상대가 받을 만큼 잠시 알리고 평소 광고로. 그사이 다시 누르면(광고가 바뀜) 그대로 둠
+    override fun unswapped(handoff: Handoff) {
+        val msg = SeatMsg.Swapped(me, SeatCodec.session(handoff), on = false)
+        advertise(msg)
+        main.postDelayed({ if (current === msg) idle(msg.session) }, LEAVE_LINGER_MS)
     }
 
     // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──

@@ -2,10 +2,12 @@ package com.example.morningconnect
 
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isInvisible
@@ -36,6 +39,12 @@ import com.example.morningconnect.databinding.ActivityMainBinding
 import com.example.morningconnect.databinding.ItemOfferBinding
 import com.example.morningconnect.databinding.ItemStopBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 // 홈 (고정 화면): 왼쪽 위 메뉴(마이), 지금 역, 하차역, 돌릴 수 있는 원형 메뉴
 class MainActivity : AppCompatActivity() {
@@ -45,6 +54,11 @@ class MainActivity : AppCompatActivity() {
         private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
         private const val BOARD_ANIM_MS = 320L  // 노선 카드 펼치기·접기
         private const val MOVE_MS = 400L  // 하단 버튼 ↔ 링 칸으로 옮겨 가기
+        private const val CELEBRATE_MS = 2_500L  // 교체가 끝나면 가운데 버튼이 초록에서 원래 색으로 돌아오는 시간
+        // 교체 완료 버튼 뒤집기 = 애플 UIView.animate(springDuration: 1.13, bounce: 0.4).
+        // 뒷면까지 0.5초(예전 0.4초보다 20% 느리게), 그 뒤 약 17° 더 돌았다 돌아오며 멈춤 (bounce 0 = 안 튕김, 1에 가까울수록 많이)
+        private const val FLIP_MS = 1130L
+        private const val FLIP_BOUNCE = 0.4f
         private const val ROW_DP = 46           // item_stop 한 줄 높이
         private const val NOW_ROW_DP = 56       // 지금 역 줄 높이
         private const val COLLAPSED_DP = ROW_DP + NOW_ROW_DP + ROW_DP * 2  // 접었을 때: 이전·지금·다음 두 역
@@ -77,6 +91,9 @@ class MainActivity : AppCompatActivity() {
             if (t >= HOLD_MS) { stopHold(); disconnect() } else ticker.postDelayed(this, 16)
         }
     }
+    private var celebrate: ValueAnimator? = null  // 교체 완료! 가운데 버튼 색 (초록 → 흰색)
+    private var flip: ValueAnimator? = null
+    private var flipping = false              // 교체 완료 버튼이 뒤집히는 중 (그동안은 홈을 다시 그리지 않음)
     private var held = false                  // 진행바가 돌기 시작했으면 손을 뗄 때 클릭(연결 화면 열기)으로 안 봄
     private val tick = object : Runnable {
         override fun run() {
@@ -110,8 +127,11 @@ class MainActivity : AppCompatActivity() {
             myLook.setOnClickListener { open<LookActivity>() }
             partnerLook.setOnClickListener { showPartnerLook() }
             swap.setOnClickListener {
-                Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.let { pressSwap(this@MainActivity, it) }
-                render()
+                if (flipping) return@setOnClickListener
+                val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return@setOnClickListener
+                // 누르면 초록 뒷면으로, 초록일 때 다시 누르면 취소하고 원래 모양으로. 상대가 먼저 눌렀으면 다 뒤집힌 뒤 링이 닫힘
+                if (h.swapped) cancelSwap(this@MainActivity, h) else pressSwap(this@MainActivity, h)
+                flipSwap(done = h.swapped)
             }
             news.setOnClickListener { open<NewsActivity>() }
             navNews.setOnClickListener { open<NewsActivity>() }
@@ -189,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render() {
+        if (flipping) return  // 뒤집기가 끝나면 다시 그림 (도중에 초록으로 바뀌거나 링이 닫히지 않게)
         val store = store
         val clock = store.clock
         val now = System.currentTimeMillis()
@@ -202,9 +223,19 @@ class MainActivity : AppCompatActivity() {
             // 연결되면 홈에 남아 링 메뉴를 모두 보여 줌. 가운데 버튼은 3초 눌러 해제만
             val matched = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }
             showMenus(matched != null)
-            // 아이콘: 곧 내려요 ↓ · 알리는 중 없음 · 연결됨 링크
+            // 둘 다 교체 완료를 눌러 링이 닫힌 직후: 가운데 버튼이 초록 '교체 완료!'에서 원래대로
+            val sinceSwap = SystemClock.elapsedRealtime() - SeatService.swapDoneAt
+            val celebrating = matched == null && SeatService.swapDoneAt > 0 && sinceSwap in 0 until CELEBRATE_MS
+            if (celebrating && celebrate == null) celebrate(CELEBRATE_MS - sinceSwap)
+            // 아이콘: 곧 내려요 ↓ · 알리는 중 없음 · 연결됨 링크 · 교체 완료 체크
             centerIcon.isVisible = (!waiting && accepting == null) || matched != null
-            centerIcon.setImageResource(if (matched != null) R.drawable.ic_link else R.drawable.ic_arrow_down)
+            centerIcon.setImageResource(
+                when {
+                    matched != null -> R.drawable.ic_link
+                    celebrating -> R.drawable.ic_check
+                    else -> R.drawable.ic_arrow_down
+                }
+            )
             when {
                 matched != null -> {
                     matched.partner?.look?.let { l ->
@@ -218,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                     center.contentDescription = "연결 완료. 상대 거리 $far. 3초 길게 누르면 연결 해제"
                     // 내가 누르면 초록. 상대도 누르면 연결이 끝나 링이 닫힘
                     swap.setBackgroundResource(if (matched.swapped) R.drawable.circle_menu_done else R.drawable.circle_menu)
-                    swap.contentDescription = if (matched.swapped) "자리 교체 완료 누름. 상대도 누르면 연결이 끝나요" else "자리 교체 완료. 둘 다 누르면 연결이 끝나요"
+                    swap.contentDescription = if (matched.swapped) "교체 완료 누름. 상대도 누르면 연결이 끝나요. 다시 누르면 취소" else "교체 완료. 둘 다 누르면 연결이 끝나요"
                 }
                 accepting != null -> {
                     centerTitle.text = "연결하는 중"
@@ -229,6 +260,11 @@ class MainActivity : AppCompatActivity() {
                     centerTitle.text = "알리는 중"
                     centerSub.text = "누르면 알림 취소"
                     center.contentDescription = "곧 내려요 알림 취소"
+                }
+                celebrating -> {
+                    centerTitle.text = "교체 완료!"
+                    centerSub.text = ""
+                    center.contentDescription = "교체 완료! 자리 교체가 끝났어요"
                 }
                 else -> {
                     centerTitle.text = "곧 내려요"
@@ -276,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         val fromRing = if (!show && !first) pairs.map { (_, r) -> centerOnScreen(r) } else null
         (listOf(ring) + items + pairs.map { it.first }).forEach { v ->
             v.animate().cancel()
-            v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
+            v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f; v.rotationY = 0f
         }
         (listOf(ring) + items).forEach { it.isVisible = show }
         pairs.forEach { (bottom, _) -> bottom.isInvisible = show }  // 하단 자리는 비워 둔 채 (레이아웃이 튀지 않게)
@@ -286,7 +322,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             center.animate().scaleX(scale).scaleY(scale).setDuration(450).setInterpolator(OvershootInterpolator(2f)).start()
             if (show) menu.doOnPreDraw { popOut(items) }
-            fromRing?.forEachIndexed { i, from -> moveFrom(pairs[i].first, from, menu.scaleX) }
+            // 링에서 내려오는 하단 버튼이 가운데 버튼 밑으로 지나가게: 내려오는 동안만 하단 줄을 아래 층으로
+            // (평소엔 위 층: 링 메뉴 영역이 하단 버튼 터치를 가로채지 않게. 도중에 다시 연결되면 위에서 바로 되돌림)
+            bottomNav.translationZ = if (fromRing != null) -1f else 0f
+            fromRing?.forEachIndexed { i, from ->
+                moveFrom(pairs[i].first, from, menu.scaleX) { if (i == pairs.lastIndex) bottomNav.translationZ = 0f }
+            }
         }
         // 드래그가 어려운 경우(화면 읽기 등)를 위한 돌리기 동작. 메뉴가 없으면 뺌
         rotateActions.forEach { ViewCompat.removeAccessibilityAction(menu, it) }
@@ -359,6 +400,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 교체 완료: 좌→우로 한 번 뒤집히며 뒷면이 나옴 (누름 = 초록, 취소 = 원래 흰 버튼). 반쯤(옆에서 보일 때) 배경을 바꿈
+    private fun flipSwap(done: Boolean) = with(binding) {
+        flip?.cancel()  // 튕기는 중에 또 누름
+        flipping = true
+        swap.cameraDistance = 3000 * resources.displayMetrics.density  // 원근을 조금 줘서 어느 쪽으로 뒤집히는지 보이게 (너무 가까우면 크게 일그러짐)
+        // 반 바퀴(0→180°)를 스프링으로: 끝에서 살짝 더 돌았다 돌아오며 멈춤
+        val spring = SpringInterpolator(FLIP_MS, FLIP_BOUNCE)
+        var back = false
+        flip = ValueAnimator.ofFloat(0f, 180f).apply {
+            duration = spring.totalMs
+            interpolator = spring
+            addUpdateListener {
+                val deg = it.animatedValue as Float
+                // 90°(옆모습)를 넘으면 뒷면: 배경을 바꾸고 -90°부터 이어서 그림 (글자가 거울처럼 뒤집혀 보이지 않게)
+                if (!back && deg >= 90f) {
+                    back = true
+                    swap.setBackgroundResource(if (done) R.drawable.circle_menu_done else R.drawable.circle_menu)
+                }
+                swap.rotationY = if (back) deg - 180f else deg
+                // 뒷면이 다 보이면(처음 180°) 홈을 다시 그림: 둘 다 눌렀으면 이때 링이 닫힘. 남은 튕김은 그대로 이어짐
+                if (flipping && deg >= 180f) { flipping = false; render() }
+            }
+            doOnEnd {
+                swap.rotationY = 0f
+                if (flipping) { flipping = false; render() }
+            }
+            start()
+        }
+    }
+
+    // 교체 완료!: 가운데 버튼을 초록으로 칠했다가 천천히 원래 흰색으로. 끝나면 문구도 원래대로
+    private fun celebrate(ms: Long) {
+        val bg = binding.center.background.mutate() as GradientDrawable  // 테두리는 그대로, 안쪽 색만
+        celebrate = ValueAnimator.ofArgb(getColor(R.color.green), getColor(R.color.white)).apply {
+            duration = ms
+            addUpdateListener { bg.setColor(it.animatedValue as Int) }
+            doOnEnd { celebrate = null; render() }
+            start()
+        }
+    }
+
     // 링 6칸 (맨 위부터 시계 방향). 오늘의 룩·뉴스는 하단 버튼 자리에서 링으로 옮겨 감
     private fun ringItems() = with(binding) { listOf(partnerLook, talk, game, myLook, swap, news) }
 
@@ -373,7 +455,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // from(화면 좌표)에서 제자리로 통통 튀며 옮겨 옴. startScale: 출발할 때 크기 (자리마다 보이는 크기가 달라서)
-    private fun moveFrom(v: View, from: FloatArray, startScale: Float) {
+    private fun moveFrom(v: View, from: FloatArray, startScale: Float, onEnd: () -> Unit = {}) {
         val to = centerOnScreen(v)
         val s = if (v.parent == binding.menu) binding.menu.scaleX else 1f
         v.translationX = (from[0] - to[0]) / s
@@ -381,7 +463,7 @@ class MainActivity : AppCompatActivity() {
         v.scaleX = startScale; v.scaleY = startScale
         // 천천히 출발해 길을 따라 옮겨 가고 도착할 때만 살짝 튐 (Overshoot 는 처음 0.1초에 70%를 가 버려 순간이동처럼 보임)
         v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-            .setStartDelay(0).setDuration(MOVE_MS).setInterpolator(PathInterpolator(0.45f, 0f, 0.25f, 1.2f)).start()
+            .setStartDelay(0).setDuration(MOVE_MS).setInterpolator(PathInterpolator(0.45f, 0f, 0.25f, 1.2f)).withEndAction(onEnd).start()
     }
 
     // 가운데 버튼 자리에서 시작해 제자리로 통통 튀어나옴 (링 메뉴 · 링 위 프로필 공통)
@@ -634,3 +716,19 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 }
+
+// 애플 UIView.animate(springDuration:bounce:) 와 같은 스프링 (SwiftUI Spring(duration:bounce:) 공식):
+// 고유 진동 주기 = duration, 감쇠비 = 1 - bounce. 0 → 1 로 가며 bounce 만큼 넘쳤다 돌아와 멈춤. 0 < bounce < 1
+class SpringInterpolator(durationMs: Long, bounce: Float) : TimeInterpolator {
+    private val w = 2 * PI / (durationMs / 1000.0)
+    private val z = 1.0 - bounce
+    private val wd = w * sqrt(1 - z * z)
+    val totalMs = (ln(200.0) / (z * w) * 1000).toLong()  // 흔들림이 0.5% 아래로 잦아들 때까지 (그 뒤는 눈에 안 보임)
+
+    override fun getInterpolation(f: Float): Float {
+        if (f >= 1f) return 1f
+        val t = f * totalMs / 1000.0
+        return (1 - exp(-z * w * t) * (cos(wd * t) + z * w / wd * sin(wd * t))).toFloat()
+    }
+}
+
