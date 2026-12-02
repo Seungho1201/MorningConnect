@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 하차역 줄을 누를 때 (배경과 같은 모서리) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#1A9A3412">
+    <item android:id="@android:id/mask">
+        <shape><corners android:radius="14dp" /><solid android:color="@color/white" /></shape>
+    </item>
+</ripple>

@@ -27,7 +27,7 @@
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="center"
-                tools:src="@drawable/dot_green" />
+                tools:src="@drawable/dot_line" />
         </FrameLayout>
 
         <TextView

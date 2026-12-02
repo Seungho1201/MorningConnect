@@ -83,6 +83,11 @@
             android:name=".PlayActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
+        <!-- 자리 교체 완료 QR 찍기 (라이브러리 화면, 세로로도 쓸 수 있게) -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="screenOrientation" />
         <!-- 마이 -->
         <activity android:name=".MyActivity" />
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 노선색 채움 버튼 (못 누를 때 회색) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/sign_border" android:state_enabled="false" />
+    <item android:color="@color/line_color" />
+</selector>

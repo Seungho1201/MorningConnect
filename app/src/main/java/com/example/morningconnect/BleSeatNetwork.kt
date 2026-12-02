@@ -38,7 +38,8 @@ sealed class SeatMsg {
     // 평소: 나 여기 있어요 + 룩 (오픈톡 참여자 이름용)
     class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
 
-    class Offer(override val from: Int, val session: Int, val dest: Int, val giver: Peer) : SeatMsg()
+    // spot: 넘겨주는 사람이 앉은 대략 위치 (SeatSpot.code, 모르면 -1). 예전 버전 광고에는 없음
+    class Offer(override val from: Int, val session: Int, val dest: Int, val giver: Peer, val spot: Int = -1) : SeatMsg()
 
     class Accept(override val from: Int, val session: Int, val receiver: Peer) : SeatMsg()
 
@@ -102,6 +103,7 @@ object SeatCodec {
                 b.put(OFFER).putInt(m.from).putInt(m.session)
                 b.put(m.dest.toByte())
                 putPeer(b, m.giver)
+                b.put(m.spot.toByte())  // 모르면 0xFF
             }
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
@@ -147,7 +149,9 @@ object SeatCodec {
                     val session = b.int
                     val dest = b.get().toInt()
                     require(dest in 0 until Line.size)
-                    SeatMsg.Offer(from, session, dest, getPeer(b, from))
+                    val giver = getPeer(b, from)
+                    val spot = if (b.hasRemaining()) (b.get().toInt() and 0xFF).let { if (it == 0xFF) -1 else it } else -1
+                    SeatMsg.Offer(from, session, dest, giver, spot)
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
@@ -390,7 +394,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     private fun maybeOffer(o: SeatMsg.Offer) {
         if (o.session in taken || !offered.add(o.session)) return
-        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
+        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver).apply { partnerSpot = o.spot }
         offers[o.from] = h
         onOffer?.invoke(h)
     }
@@ -434,7 +438,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): SeatNetwork.Cancel {
         val session = SeatCodec.session(handoff)
         advertise(
-            SeatMsg.Offer(me, session, handoff.destStation, myPeer())
+            SeatMsg.Offer(me, session, handoff.destStation, myPeer(), context.store.seat?.code ?: -1)
         )
         lateinit var stop: SeatNetwork.Cancel
         stop = listen { m ->

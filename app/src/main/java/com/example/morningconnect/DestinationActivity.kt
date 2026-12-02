@@ -47,7 +47,7 @@ class DestinationActivity : AppCompatActivity() {
         binding.header.right.setOnClickListener { clearDestination() }
         binding.header.right.minHeight = 48.dp
         binding.header.right.gravity = android.view.Gravity.CENTER
-        binding.header.right.setTextColor(getColor(R.color.green_text))
+        binding.header.right.setTextColor(getColor(R.color.line_color))
 
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
@@ -173,31 +173,31 @@ class DestinationActivity : AppCompatActivity() {
             b.name.text = Line.at(station).name
             b.name.setTypeface(null, if (here || on) Typeface.BOLD else Typeface.NORMAL)
             b.name.textSize = if (here || on) 19f else 17f
-            b.row.setBackgroundResource(if (on) R.drawable.row_selected else 0)
+            b.row.setBackgroundResource(if (on) R.drawable.row_selected_line else 0)
             b.divider.isVisible = position < rows.size - 1 && !on && rows.getOrNull(position + 1) != selected
 
             when {
                 here -> {
-                    b.mark.setImageResource(R.drawable.ring_now); b.mark.background = null; b.mark.imageTintList = null
+                    b.mark.setImageResource(R.drawable.ring_now_line); b.mark.background = null; b.mark.imageTintList = null
                     b.mark.setPadding(0, 0, 0, 0)
                     b.info.text = "지금 여기"
-                    b.info.setBackgroundResource(R.drawable.pill_soft)
+                    b.info.setBackgroundResource(R.drawable.pill_line_soft)
                     b.info.setPadding(12.dp, 6.dp, 12.dp, 6.dp)
-                    b.info.setTextColor(ctx.getColor(R.color.green_text))
+                    b.info.setTextColor(ctx.getColor(R.color.line_color))
                     b.info.setTypeface(null, Typeface.BOLD)
                 }
                 on -> {
-                    b.mark.setImageResource(R.drawable.ic_check); b.mark.setBackgroundResource(R.drawable.circle_green)
+                    b.mark.setImageResource(R.drawable.ic_check); b.mark.setBackgroundResource(R.drawable.circle_line)
                     b.mark.imageTintList = ColorStateList.valueOf(ctx.getColor(R.color.white))
                     b.mark.setPadding(5.dp, 5.dp, 5.dp, 5.dp)
                     b.mark.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     b.info.text = "${stops}정거장 · 약 ${TrainClock.minutesFor(stops)}분"
                     b.info.background = null; b.info.setPadding(0, 0, 0, 0)
-                    b.info.setTextColor(ctx.getColor(R.color.green_text))
+                    b.info.setTextColor(ctx.getColor(R.color.line_color))
                     b.info.setTypeface(null, Typeface.BOLD)
                 }
                 else -> {
-                    b.mark.setImageResource(R.drawable.dot_green); b.mark.background = null; b.mark.imageTintList = null
+                    b.mark.setImageResource(R.drawable.dot_line); b.mark.background = null; b.mark.imageTintList = null
                     b.mark.setPadding(0, 0, 0, 0)
                     b.mark.scaleType = android.widget.ImageView.ScaleType.CENTER
                     b.info.text = "${stops}정거장"
