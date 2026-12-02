@@ -369,7 +369,7 @@ class FlowTest {
     }
 
     @Test
-    fun home_dragRotatesMenuAndSnaps_tapStillWorks() {
+    fun home_connected_ringDoesNotRotate_swipeMovesPages() {
         store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
             idle(1)
@@ -379,16 +379,20 @@ class FlowTest {
                 val rad = Math.toRadians(deg)
                 return android.view.MotionEvent.obtain(0, t, action, (cx + r * Math.sin(rad)).toFloat(), (cy - r * Math.cos(rad)).toFloat(), 0)
             }
-            // 오른쪽 아래 빈 원 위에서 시계 방향으로 약 60° 끌기
+            // 오른쪽 아래 빈 원 위에서 원을 따라 끌어도 링은 그대로
             menu.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN, 108.0, 0))
             for (i in 1..12) menu.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_MOVE, 108.0 + i * 5, i * 16L))
-            assertTrue(menu.offset > 40f)
             menu.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP, 168.0, 13 * 16L))
             idle(1)
-            assertEquals(0f, menu.offset % 60f, 0.01f) // 가까운 자리에 맞춰 멈춤 (링 6칸)
-            assertTrue(menu.offset != 0f)
+            assertEquals(0f, menu.offset, 0.01f)
 
-            // 돌린 뒤에도 버튼을 누르면 해당 화면으로
+            // 연결 중에도 좌우로 밀면 옆 화면으로
+            swipe(a, -a.window.decorView.width * 0.45f); idle(1)
+            assertEquals(2, a.currentPage)
+            swipe(a, a.window.decorView.width * 0.45f); idle(1)
+            assertEquals(1, a.currentPage)
+
+            // 링 버튼을 누르면 해당 화면으로
             a.findViewById<android.view.View>(R.id.news).performClick()
             idle(1)
             assertEquals(0, a.currentPage)  // 왼쪽 옆 화면(뉴스)으로 넘어감

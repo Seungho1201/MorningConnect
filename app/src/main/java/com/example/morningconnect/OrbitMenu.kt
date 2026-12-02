@@ -25,6 +25,9 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     var offset = 0f
         private set
 
+    // false 면 손가락으로 돌리지 않음 (터치는 버튼·아래 뷰로 그대로). rotateBy 는 그대로 동작
+    var rotatable = true
+
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -81,6 +84,7 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (!rotatable) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x; downY = ev.y
@@ -101,6 +105,7 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!rotatable) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> return onRing(ev.x, ev.y).also {
                 downX = ev.x; downY = ev.y; lastAngle = angleOf(ev.x, ev.y); lastTime = ev.eventTime

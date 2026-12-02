@@ -102,7 +102,6 @@ class MainActivity : AppCompatActivity(), PageHost {
     private var nowIndex = 1                  // 역 목록에서 지금 역 줄의 위치 (지난 역 줄을 숨기면 0)
     private val shownNext get() = if (compact >= 3) 1 else SHOWN_NEXT
     private var menusShown: Boolean? = null   // 링 메뉴를 보여 주는 중인지 (null = 아직 한 번도 안 그림)
-    private var rotateActions: List<Int> = emptyList()
     private var disconnectAction: Int? = null
     private var holdStart = 0L                // 연결 완료를 누르기 시작한 시각 (0 = 안 누름)
     // 3초는 실제 시계로 잼: 애니메이션 끄기 설정이어도 누르자마자 풀리지 않게
@@ -166,6 +165,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         }
 
         with(binding) {
+            menu.rotatable = false  // 링 메뉴는 돌리지 않음 (연결 중에도 좌우로 밀면 옆 화면으로)
             pickerScroll.setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int -> placeTrain() }
             center.scaleX = CENTER_BIG; center.scaleY = CENTER_BIG  // 168dp 원을 190dp 로
             center.setOnClickListener { if (held) held = false else onSendDown() }
@@ -275,7 +275,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             if (outsideTouch) showChooser(false)
         }
         if (outsideTouch) return true
-        return swipe.handle(ev, enabled = page != HOME || (!choosing && menusShown != true)) { super.dispatchTouchEvent(it) } ||
+        return swipe.handle(ev, enabled = page != HOME || !choosing) { super.dispatchTouchEvent(it) } ||
             super.dispatchTouchEvent(ev)
     }
 
@@ -544,12 +544,6 @@ class MainActivity : AppCompatActivity(), PageHost {
                 moveFrom(pairs[i].first, from, menu.scaleX) { if (i == pairs.lastIndex) signboard.translationZ = 0f }
             }
         }
-        // 드래그가 어려운 경우(화면 읽기 등)를 위한 돌리기 동작. 메뉴가 없으면 뺌
-        rotateActions.forEach { ViewCompat.removeAccessibilityAction(menu, it) }
-        rotateActions = if (!show) emptyList() else listOf(
-            ViewCompat.addAccessibilityAction(menu, "메뉴를 시계 방향으로 돌리기") { _, _ -> menu.rotateBy(1); true },
-            ViewCompat.addAccessibilityAction(menu, "메뉴를 반시계 방향으로 돌리기") { _, _ -> menu.rotateBy(-1); true },
-        )
         // 3초 누르기가 어려운 경우(화면 읽기)를 위한 연결 해제 (확인 후)
         disconnectAction?.let { ViewCompat.removeAccessibilityAction(center, it) }
         disconnectAction = if (!show) null else ViewCompat.addAccessibilityAction(center, "연결 해제") { _, _ -> askDisconnect(); true }
