@@ -42,38 +42,62 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
-        private const val MATCHED_NEED_DP = 220 // 연결 후 패널이 스크롤 없이 상태 바·상대 카드까지는 보이려면 필요한 높이
-        private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
+        // 곧 내려요를 남는 공간 안에서 이만큼 아래로. 착석 여부 버튼(48dp)을 뺀 만큼 더 내림
+        // (틀이 48 늘어 가운데가 24 내려가고, 나머지 24는 여기서: 28 → 52)
+        private const val MENU_DROP_DP = 52
         private const val PRESS_MS = 250L  // 가운데 버튼 누를 때 스프링 길이 (손에 바로 반응하게 기본 0.5초보다 짧게)
         private const val CELEBRATE_MS = 2_500L  // 교체가 끝나면 가운데 버튼이 초록에서 원래 색으로 돌아오는 시간
-        // 노선 카드 줄 높이 (item_route). 지난 역·접힌 구간은 터치 영역 48dp 를 지키려고 48
-        private const val PAST_ROW_DP = 48
-        private const val NOW_ROW_DP = 60
-        private const val NEXT_ROW_DP = 48
-        private const val FOLD_ROW_DP = 48
-        private const val DEST_ROW_DP = 60
+        // 노선 카드 역 줄 높이 (item_route). 처음 스펙(48·60)에서 세로 10% 줄임
+        private const val PAST_ROW_DP = 43
+        private const val NOW_ROW_DP = 54
+        private const val NEXT_ROW_DP = 43
+        private const val DEST_ROW_DP = 54
+        private const val CLOSE_ROW_DP = 48     // 하차역 고르기의 '접기' 줄 (버튼이라 터치 영역 48dp)
         private const val SHOWN_NEXT = 2        // 접었을 때 보이는 다음 역 수
         // 세로가 짧은 화면: '곧 내려요'가 들어갈 높이가 모자라면 노선 카드를 단계별로 줄임 (큰 화면은 스펙 그대로)
-        // 1단계 지난 역 줄 숨김(-48) · 2단계 지금 역·하차역 줄 60→52(-16) · 3단계 다음 역 1개만(-48). 터치 영역 48dp 는 그대로
-        private val COMPACT_SAVE_DP = intArrayOf(48, 16, 48)
-        private const val COMPACT_ROW_DP = 52
+        // 1단계 지난 역 줄 숨김(-43) · 2단계 지금 역·하차역 줄 54→47(-14) · 3단계 다음 역 1개만(-43)
+        private val COMPACT_SAVE_DP = intArrayOf(43, 14, 43)
+        private const val COMPACT_ROW_DP = 47
         private const val PICKER_MAX_DP = 420   // 펼쳤을 때 목록 높이 (넘치면 스크롤)
         const val PRESSED = 0.9f     // 누르는 동안 가운데 버튼 크기 (지금 크기 대비)
+        const val HOLD_MS = 3_000L    // 연결 완료를 이만큼 누르면 해제
+        private const val HOLD_DELAY_MS = 150L  // 이보다 짧게 누르는 건 그냥 클릭
+        private const val HOLD_STEPS = 1000
+        // 교체 완료 버튼 뒤집기 = 애플 UIView.animate(springDuration: 1.13, bounce: 0.4).
+        // 뒷면까지 0.5초, 그 뒤 약 17° 더 돌았다 돌아오며 멈춤
+        private const val FLIP_MS = 1130L
+        private const val FLIP_BOUNCE = 0.4f
     }
 
     private lateinit var binding: ActivityMainBinding
     private val ticker = Handler(Looper.getMainLooper())
     private val badges = LinkedHashMap<String, View>()  // 링 위에 띄운 자리 알림 (세션 id → 프로필)
     private var accepting: SeatNetwork.Cancel? = null   // 링 위 프로필을 눌러 '갈게요' 보내는 중
-    private var picking = false                          // 노선 카드를 펼쳐 하차역 고르는 중
+    private var choosing = false                         // 원래 방식: 노선 카드를 펼쳐 앞으로 갈 역 전부 중에서 하차역 고르기
     private var menuFitted = false                       // 원형 메뉴 크기를 한 번 맞췄는지 (그다음부터는 부드럽게)
     private var stopsFor: List<Any?>? = null  // 역 목록을 만든 (지금 역, 하차역, 펼침, 줄임 단계). 바뀌면 다시 만듦
     private var compact = 0                   // 노선 카드 줄임 단계 (0 = 스펙 그대로). 한 번 올리면 내리지 않음 (왔다 갔다 하지 않게)
     private var nowIndex = 1                  // 역 목록에서 지금 역 줄의 위치 (지난 역 줄을 숨기면 0)
     private val shownNext get() = if (compact >= 3) 1 else SHOWN_NEXT
-    private var menusShown: Boolean? = null   // 연결 후 패널을 보여 주는 중인지 (null = 아직 한 번도 안 그림)
+    private var menusShown: Boolean? = null   // 링 메뉴를 보여 주는 중인지 (null = 아직 한 번도 안 그림)
+    private var rotateActions: List<Int> = emptyList()
+    private var disconnectAction: Int? = null
+    private var holdStart = 0L                // 연결 완료를 누르기 시작한 시각 (0 = 안 누름)
+    // 3초는 실제 시계로 잼: 애니메이션 끄기 설정이어도 누르자마자 풀리지 않게
+    private val holdTick = object : Runnable {
+        override fun run() {
+            val t = SystemClock.uptimeMillis() - holdStart - HOLD_DELAY_MS
+            if (t >= 0) with(binding) {
+                if (!held) { held = true; holdRing.isVisible = true; centerSub.text = "계속 누르면 연결 해제" }
+                holdRing.setProgressCompat((t * HOLD_STEPS / HOLD_MS).toInt().coerceAtMost(HOLD_STEPS), false)
+            }
+            if (t >= HOLD_MS) { stopHold(); disconnect() } else ticker.postDelayed(this, 16)
+        }
+    }
+    private var flip: ValueAnimator? = null
+    private var flipping = false              // 교체 완료 버튼이 뒤집히는 중 (그동안은 홈을 다시 그리지 않음)
+    private var held = false                  // 진행바가 돌기 시작했으면 손을 뗄 때 클릭으로 안 봄
     private var autoAccepting = false         // 서 있을 때 자리 알림에 자동으로 '갈게요'를 보내기 직전
-    private var statusPulse: ObjectAnimator? = null  // 연결 상태 점의 링이 천천히 커졌다 작아짐
     private var celebrate: ValueAnimator? = null  // 교체 완료! 가운데 버튼 색 (초록 → 흰색)
     private val tick = object : Runnable {
         override fun run() {
@@ -86,16 +110,6 @@ class MainActivity : AppCompatActivity() {
     private val blePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (SeatService.missingPermissions(this).isEmpty()) startBle() else toast("블루투스 권한이 있어야 같은 칸 사람을 찾을 수 있어요")
     }
-    // 받는 사람: 넘겨준 분의 QR 찍기 (지금 연결의 QR이면 자리 교체 완료)
-    private val scanSwapQr = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return@registerForActivityResult
-        when {
-            r.contents == null -> {}  // 찍지 않고 닫음
-            swapQrMatches(h, r.contents) -> { completeByQr(this, h); render() }
-            else -> toast("이 연결의 QR이 아니에요. 자리 넘겨준 분의 QR을 찍어 주세요")
-        }
-    }
-    private var qrSheet: com.google.android.material.bottomsheet.BottomSheetDialog? = null  // 넘겨주는 사람이 보여 주는 QR
     private val enableBt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (SeatService.start(this)) render()
     }
@@ -108,13 +122,19 @@ class MainActivity : AppCompatActivity() {
         with(binding) {
             pickerScroll.setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int -> placeTrain() }
             center.scaleX = CENTER_BIG; center.scaleY = CENTER_BIG  // 168dp 원을 190dp 로
-            center.setOnClickListener { onSendDown() }
-            pressFeedback()
+            center.setOnClickListener { if (held) held = false else onSendDown() }
+            holdToDisconnect()
             look.setOnClickListener { open<LookActivity>() }
             myLook.setOnClickListener { open<LookActivity>() }
             partnerLook.setOnClickListener { showPartnerLook() }
-            swap.setOnClickListener { swapByQr() }
-            status.setOnClickListener { askDisconnect() }  // 연결 해제는 상태 바를 눌러 확인 후
+            swap.setOnClickListener {
+                if (flipping) return@setOnClickListener
+                val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return@setOnClickListener
+                // 누르면 초록 뒷면으로, 초록일 때 다시 누르면 취소하고 원래 모양으로. 상대가 먼저 눌렀으면 다 뒤집힌 뒤 링이 닫힘
+                if (h.swapped) cancelSwap(this@MainActivity, h) else pressSwap(this@MainActivity, h)
+                if (h.swapped && FakeCar.isFake(h)) FakeCar.partnerScansLater(this@MainActivity)  // 시뮬레이션 상대도 곧 누름
+                flipSwap(done = h.swapped)
+            }
             news.setOnClickListener { open<NewsActivity>() }
             navNews.setOnClickListener { open<NewsActivity>() }
             talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
@@ -124,17 +144,10 @@ class MainActivity : AppCompatActivity() {
             my.isVisible = false
             line.setOnClickListener { askDirection() }
             carCount.setOnClickListener { if (!SeatService.running) askBle() }
-            seatChip.setOnClickListener { askSeat { render() } }
             menuBox.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) fitMenu(r - l, b - t)
             }
-            // 연결 후 패널도 자리가 너무 좁으면 노선 카드를 줄임 (작은 화면). 나머지는 스크롤
-            matchedScroll.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob ->
-                if (b - t != ob - ot && b - t > 0) shrinkBoardFor(b - t, MATCHED_NEED_DP)
-            }
-            // 화면 바닥(root)이 자식을 잘라 내지 않아서, 스크롤한 내용이 노선 카드·주 버튼 위로 넘치지 않게 직접 자름
-            matchedScroll.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
-            matchedScroll.clipToOutline = true
+            menu.setItems(ringItems())
         }
         if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
         if (savedInstanceState == null) fromNotification(intent)
@@ -161,13 +174,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     // 원형 메뉴(400x400dp)를 남는 공간(폭·높이)에 맞게 줄임. 고정 화면이라 작은 폰에서도 스크롤 없이 다 보이게
-    private fun fitMenu(width: Int, height: Int) {
+    private fun fitMenu(width: Int = binding.menuBox.width, height: Int = binding.menuBox.height) {
         if (width <= 0 || height <= 0) return
         if (shrinkBoardFor(height, CENTER_NEED_DP)) return  // 카드를 줄이면 다시 배치된 뒤 이 함수가 또 불림
-        // 가운데 버튼(190dp)만 들어가면 됨 (둘레의 프로필은 좁으면 같이 줄어듦)
-        val scale = minOf(1f, (width - 4.dp).toFloat() / 400.dp, height.toFloat() / CENTER_NEED_DP.dp)
-        // 곧 내려요를 살짝 아래로 (남는 공간 안에서만)
-        val drop = ((height - 400.dp * scale) / 2).coerceIn(0f, MENU_DROP_DP.dp.toFloat())
+        // 연결 전엔 가운데 버튼(190dp)만 들어가면 됨 (둘레의 프로필은 좁으면 같이 줄어듦).
+        // 연결되면 링 메뉴 전체(400dp)가 이 틀 안에 들어가게 (틀 밖으로 나간 버튼은 눌리지 않음)
+        val ring = menusShown == true
+        val scale = minOf(1f, (width - 4.dp).toFloat() / 400.dp, height.toFloat() / (if (ring) 400 else CENTER_NEED_DP).dp)
+        // 연결 전: 곧 내려요를 살짝 아래로 (남는 공간 안에서만). 연결 후: 틀 가운데
+        val drop = if (ring) 0f else ((height - 400.dp * scale) / 2).coerceIn(0f, MENU_DROP_DP.dp.toFloat())
         val m = binding.menu
         if (!menuFitted) {
             m.scaleX = scale; m.scaleY = scale; m.translationY = drop
@@ -194,8 +209,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        statusPulse?.cancel()
-        statusPulse = null
+        stopHold()
         SeatService.onOfferInApp = null
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = null
         SendDown.onMatched = null
@@ -210,6 +224,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render() {
+        if (flipping) return  // 뒤집기가 끝나면 다시 그림 (도중에 초록으로 바뀌거나 링이 닫히지 않게)
         val store = store
         val clock = store.clock
         val now = System.currentTimeMillis()
@@ -227,7 +242,7 @@ class MainActivity : AppCompatActivity() {
             val sinceSwap = SystemClock.elapsedRealtime() - SeatService.swapDoneAt
             val celebrating = matched == null && SeatService.swapDoneAt > 0 && sinceSwap in 0 until CELEBRATE_MS
             if (celebrating && celebrate == null) celebrate(CELEBRATE_MS - sinceSwap)
-            centerIcon.isVisible = !waiting && accepting == null
+            centerIcon.isVisible = (!waiting && accepting == null) || matched != null
             val net = SeatNetwork.instance as? BleSeatNetwork
             // '곧 내려요'를 알린 사람은 원 둘레에 프로필 (이미 자리를 주고받는 중이면 안 띄움)
             // 착석 시트에서 '서 있어요'를 골랐으면 가운데 원은 '곧 내려요'가 아니라 빈 자리를 기다리는 상태
@@ -236,6 +251,7 @@ class MainActivity : AppCompatActivity() {
             val offers = if (store.handoff == null) net?.offers().orEmpty().map { it.second } +
                 FakeCar.offers(this@MainActivity, standing) { render() } else emptyList()
             centerIcon.setImageResource(when {
+                matched != null -> R.drawable.ic_link
                 celebrating -> R.drawable.ic_check
                 standing && !waiting -> R.drawable.ic_handle
                 else -> R.drawable.ic_arrow_down
@@ -273,14 +289,18 @@ class MainActivity : AppCompatActivity() {
 
             val nearby = net?.nearby().orEmpty()
             val fakeCount = FakeCar.nearbyCount(this@MainActivity)
-            carCount.text = when {
-                SeatService.running && nearby.isNotEmpty() -> "같은 칸 ${nearby.size}명"
-                fakeCount != null -> "같은 칸 ${fakeCount}명"
-                SeatService.running -> "같은 칸 0명"
-                else -> "블루투스 꺼짐"
+            // 오른쪽 위: 블루투스 마크 + 같은 칸 인원 숫자만 (블루투스가 꺼져 있으면 '–', 눌러서 켜기). 읽어 주는 말은 풀어서
+            val count = when {
+                SeatService.running && nearby.isNotEmpty() -> nearby.size
+                fakeCount != null -> fakeCount
+                SeatService.running -> 0
+                else -> null
             }
-            // 둘레의 프로필은 착석 여부를 아직 안 골랐을 때만 (눌러서 연결). 서 있으면 프로필 없이 바로 연결, 앉아 있으면 받을 일이 없음
-            showOffers(if (store.seat == null) offers else emptyList())
+            carCount.text = count?.toString() ?: "–"
+            carCount.contentDescription = if (count != null) "같은 칸 ${count}명" else "블루투스 꺼짐. 눌러서 켜기"
+            // 둘레의 프로필 (눌러서 연결). 서 있으면 프로필 없이 바로 연결.
+            // 앉아 있어도 띄움: 착석 여부를 바꾸는 버튼이 없어서, 지난 교체로 '앉아 있음'이 된 채 알림을 못 보는 일이 없게
+            showOffers(if (store.seat?.seated == false) emptyList() else offers)
             // 서 있으면 자리 알림이 오는 대로 바로 '갈게요' (배치 중이 아닐 때)
             if (standing && offers.isNotEmpty() && accepting == null && !autoAccepting) {
                 autoAccepting = true
@@ -295,41 +315,70 @@ class MainActivity : AppCompatActivity() {
             val d = store.destination
             // 역 목록은 지금 역이나 하차역이 바뀔 때만 다시 만듦
             val destStation = d?.station?.takeIf { left != null }
-            if (destStation == null) picking = false  // 하차역이 없으면 접힌 구간도 없음
-            if (stopsFor != listOf(cur, destStation, picking, compact)) fillStops(cur, clock.dir, destStation)
+            if (stopsFor != listOf(cur, destStation, compact, choosing)) fillStops(cur, clock.dir, destStation)
             placeTrain()
-
-            val seat = store.seat
-            seatChip.text = seat?.label() ?: "앉아 계신가요?"
-            seatChip.setCompoundDrawablesRelativeWithIntrinsicBounds(if (seat?.seated == false) R.drawable.ic_handle_small else R.drawable.ic_seat_small, 0, 0, 0)
-            seatChip.contentDescription = "착석 여부, ${seatChip.text}. 눌러서 바꾸기"
 
 
             my.contentDescription = "메뉴, 마이 페이지. 내 포인트 ${store.points.points()}, 신뢰도 ${store.trust}"
         }
     }
 
-    // 연결 전: '곧 내려요' + 역명판. 연결 후: 기능별 패널 + 맨 아래 자리 교체 완료 버튼 (화면이 바뀔 때 살짝 올라오며 나타남)
+    // 연결 전: '곧 내려요' + 역명판. 연결되면 버튼이 원래 크기로 줄며 링·메뉴가 안에서 밖으로 통통 튀어나옴
+    // (역명판의 오늘의 룩·뉴스는 그 자리에서 링으로 올라가고, 끝나면 링 자리에서 다시 내려옴)
     private fun showMenus(show: Boolean) = with(binding) {
         if (menusShown == show) return@with
         val first = menusShown == null
         menusShown = show
-        menuBox.isVisible = !show
-        signboard.isVisible = !show
-        seatChip.isVisible = !show
-        matchedScroll.isVisible = show
-        swapBar.isVisible = show
-        if (show) matchedScroll.scrollTo(0, 0)
-        if (!first) {
-            val appear = if (show) listOf(matchedScroll, swapBar) else listOf(menuBox, signboard)
-            appear.forEach { v ->
-                v.animate().cancel()
-                v.translationY = 24.dp.toFloat(); v.alpha = 0f
-                v.animate().translationY(0f).alpha(1f).spring(Spring.SMOOTH).start()
+        val items = ringItems()
+        val pairs = navPairs()
+        // 연결이 끝나면 링의 자리에서 역명판으로 내려옴 (링을 숨기기 전에 자리를 잼)
+        val fromRing = if (!show && !first) pairs.map { (_, r) -> centerOnScreen(r) } else null
+        (listOf(ring) + items + pairs.map { it.first }).forEach { v ->
+            v.animate().cancel()
+            v.translationX = 0f; v.translationY = 0f; v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f; v.rotationY = 0f
+        }
+        (listOf(ring) + items).forEach { it.isVisible = show }
+        // 연결되면 링 메뉴 틀(menuBox)이 역명판 자리까지 화면 아래로 넓어지고 (틀이 커지면 fitMenu 가 링 크기를 맞춤),
+        // 끊기면 다시 역명판 위까지
+        menuBox.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            bottomToTop = if (show) ConstraintLayout.LayoutParams.UNSET else R.id.signboard
+            bottomToBottom = if (show) ConstraintLayout.LayoutParams.PARENT_ID else ConstraintLayout.LayoutParams.UNSET
+        }
+        // 역명판: 동그란 두 아이콘(오늘의 룩·뉴스)은 링으로 날아갔다 돌아오고, 바깥 네모 틀은 화면 아래로 내려갔다 다시 올라옴
+        pairs.forEach { (bottom, _) -> bottom.isInvisible = show }
+        val away = maxOf(content.height - signboard.top, signboard.height).toFloat()  // 화면 밖으로 다 내려간 거리
+        signboard.animate().cancel()
+        when {
+            first -> { signboard.translationY = if (show) away else 0f; signboard.isInvisible = show }
+            show -> signboard.animate().translationY(away).spring(Spring.SMOOTH).withEndAction { signboard.isInvisible = true }.start()
+            else -> {
+                signboard.isInvisible = false
+                signboard.translationY = away  // 아래에서 출발 (두 아이콘이 링에서 내려오는 위치는 이 출발점 기준으로 잼)
+                signboard.animate().translationY(0f).spring(Spring.SMOOTH).start()
             }
         }
-        if (!show) { statusPulse?.cancel(); statusPulse = null }
-        if (!show) { qrSheet?.dismiss(); qrSheet = null }  // 상대가 QR을 찍어 연결이 끝남
+        val scale = if (show) 1f else CENTER_BIG
+        fitMenu()  // 링 메뉴가 들어가게 (연결 전엔 가운데 버튼만)
+        if (first) {
+            center.scaleX = scale; center.scaleY = scale
+        } else {
+            center.animate().scaleX(scale).scaleY(scale).spring(Spring.BOUNCY).start()
+            if (show) menu.doOnPreDraw { popOut(items) }
+            // 링에서 내려오는 두 메뉴가 가운데 버튼 밑으로 지나가게: 내려오는 동안만 역명판을 아래 층으로
+            signboard.translationZ = if (fromRing != null) -1f else 0f
+            fromRing?.forEachIndexed { i, from ->
+                moveFrom(pairs[i].first, from, menu.scaleX) { if (i == pairs.lastIndex) signboard.translationZ = 0f }
+            }
+        }
+        // 드래그가 어려운 경우(화면 읽기 등)를 위한 돌리기 동작. 메뉴가 없으면 뺌
+        rotateActions.forEach { ViewCompat.removeAccessibilityAction(menu, it) }
+        rotateActions = if (!show) emptyList() else listOf(
+            ViewCompat.addAccessibilityAction(menu, "메뉴를 시계 방향으로 돌리기") { _, _ -> menu.rotateBy(1); true },
+            ViewCompat.addAccessibilityAction(menu, "메뉴를 반시계 방향으로 돌리기") { _, _ -> menu.rotateBy(-1); true },
+        )
+        // 3초 누르기가 어려운 경우(화면 읽기)를 위한 연결 해제 (확인 후)
+        disconnectAction?.let { ViewCompat.removeAccessibilityAction(center, it) }
+        disconnectAction = if (!show) null else ViewCompat.addAccessibilityAction(center, "연결 해제") { _, _ -> askDisconnect(); true }
         if (!show && !first) afterSwap()
     }
 
@@ -355,114 +404,53 @@ class MainActivity : AppCompatActivity() {
         binding.root.post { if (!isFinishing) d.show() }
     }
 
-    // 연결 후 패널 내용: 상태 바 거리 · 상대 룩 · 뉴스 설명 · 자리 교체 완료 버튼 상태
+    // 연결됐을 때: 가운데 '연결 완료' + 상대와의 대략 거리, 링의 상대 룩 · 교체 완료 버튼 상태
     private fun renderMatched(matched: Handoff) = with(binding) {
-        if (statusPulse == null) statusPulse = ObjectAnimator.ofPropertyValuesHolder(
-            statusRing,
-            PropertyValuesHolder.ofFloat(View.SCALE_X, 0.6f, 1f),
-            PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.6f, 1f),
-            PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.35f),
-        ).apply { duration = 1_200; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start() }
-
-        // 상대와의 대략 거리 (블루투스 신호 세기, 2초마다 새로). 값이 없으면 '거리 재는 중'
+        matched.partner?.look?.let { l ->
+            partnerAvatar.look = l
+            partnerLook.contentDescription = "상대 룩, ${l.summary()}"
+        }
+        // 아래 줄은 상대와의 대략 거리 (블루투스 신호 세기, 2초마다 새로)
         val far = distanceText(if (FakeCar.isFake(matched)) FakeCar.distance(matched)
             else matched.partner?.let { SeatNetwork.instance.distance(it.device) })
-        statusFar.text = far
-        status.contentDescription = "같은 칸 연결 완료, $far. 눌러서 연결 해제"
-
-        // 내 역할: 앉아 있다가 '곧 내려요'로 연결됐으면 넘겨주는 사람, 서 있다가 '갈게요'로 연결됐으면 받는 사람
-        val giver = matched.role == Role.GIVER
-        partnerTitle.text = if (giver) "자리 받을 사람과" else "자리 넘겨줄 사람과"
-        // 넘겨주는 사람은 착석 시트에서 고른 내 자리 위치를 함께 보여 줌 (상대를 맞이할 곳)
-        val spot = store.seat?.takeIf { giver && it.seated && it.spotKnown }
-        // 받는 사람: 넘겨줄 사람이 앉은 자리 (제목 오른쪽 + 작은 칸 그림)
-        val partnerSpot = if (!giver) SeatSpot.fromCode(matched.partnerSpot) else null
-        partnerSeatCard.isVisible = partnerSpot != null
-        if (partnerSpot != null) {
-            fillMiniCar(partnerCar, partnerSpot)
-            partnerSeatText.text = "${SeatSpot.SIDES[partnerSpot.side]} 줄 · ${seatBlockName(partnerSpot.block)}"
-            partnerSeatCard.contentDescription = "자리 넘겨줄 분이 앉은 곳, ${partnerSeatText.text}. 진행 방향 기준"
-        }
-        mySpot.isVisible = spot != null
-        if (spot != null) {
-            mySpot.text = "내 자리 · ${spot.where()}"
-            mySpot.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_seat_small, 0, 0, 0)
-            mySpot.contentDescription = "내 자리, ${SeatSpot.SIDES[spot.side]} 줄 ${seatBlockName(spot.block)}"
-        }
-
-        val look = matched.partner?.look
-        partnerLook.contentDescription = (if (giver) "자리 받을 분의 룩" else "자리 넘겨줄 분의 룩") + (look?.let { ", ${it.summary()}" } ?: "")
-
-        val dest = store.destination?.station?.takeIf { store.stopsLeft() != null }
-        newsDesc.text = if (dest != null) "${Line.at(dest).name}까지 읽을거리" else "가는 동안 읽을거리"
-        news.contentDescription = "뉴스, ${newsDesc.text}"
-
-        // 내가 먼저 누르면 상대를 기다림 (둘 다 누르면 연결이 끝나 연결 전 화면으로)
-        // 자리 교체 완료는 QR로: 넘겨주는 사람은 QR을 보여 주고, 받는 사람은 그 QR을 찍음
-        swapIcon.setImageResource(R.drawable.ic_qr)
-        swapText.text = when {
-            giver && matched.swapped -> "QR 다시 보여 주기"
-            giver -> "QR 보여 주고 교체 완료"
-            else -> "QR 찍고 교체 완료"
-        }
-        swap.contentDescription = if (giver) "자리 교체 완료. QR을 보여 주면 자리 받을 분이 찍어요"
-            else "자리 교체 완료. 자리 넘겨준 분의 QR을 찍어요"
+        centerTitle.text = "연결 완료"
+        centerSub.text = if (held && holdStart > 0) "계속 누르면 연결 해제" else far
+        center.contentDescription = "연결 완료. 상대 거리 $far. 3초 길게 누르면 연결 해제"
+        // 내가 누르면 초록. 상대도 누르면 연결이 끝나 링이 닫힘
+        swap.setBackgroundResource(if (matched.swapped) R.drawable.circle_menu_done else R.drawable.circle_menu)
+        swap.contentDescription = if (matched.swapped) "교체 완료 누름. 상대도 누르면 연결이 끝나요. 다시 누르면 취소" else "교체 완료. 둘 다 누르면 연결이 끝나요"
     }
 
-    // 가운데 버튼: 누르는 동안 10% 작게(눌리는 느낌), 떼면 살짝 튕기며 돌아옴. 클릭은 그대로 OnClickListener 로
-    @SuppressLint("ClickableViewAccessibility")
-    private fun pressFeedback() = binding.center.setOnTouchListener { _, e ->
+    // 가운데 버튼: 누르는 동안 10% 작게(눌리는 느낌). 연결됐을 때 3초 누르면 연결 해제 (둘레에 진행바), 짧게 누르면 그대로 클릭
+    @SuppressLint("ClickableViewAccessibility")  // 클릭은 그대로 OnClickListener 로 감 (여기선 false)
+    private fun holdToDisconnect() = binding.center.setOnTouchListener { _, e ->
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> press(true)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> press(false)
+            MotionEvent.ACTION_DOWN -> { held = false; press(true); if (menusShown == true) startHold() }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { press(false); stopHold() }
         }
         false
     }
 
     private fun press(down: Boolean) {
-        val s = CENTER_BIG * (if (down) PRESSED else 1f)
+        val s = (if (menusShown == true) 1f else CENTER_BIG) * (if (down) PRESSED else 1f)  // 연결 후 1배 · 연결 전 크게
         // 누를 때는 안 튕기게, 뗄 때는 통통
         binding.center.animate().scaleX(s).scaleY(s).setStartDelay(0)
             .run { if (down) spring(Spring.SNAPPY, PRESS_MS) else spring(Spring.BOUNCY, PRESS_MS + 50) }.start()
     }
 
-    // 자리 교체 완료 (QR): 넘겨주는 사람은 QR을 보여 주고, 받는 사람은 카메라로 그 QR을 찍음. 잘못 누르는 일이 없어 확인 창은 없앰
-    private fun swapByQr() {
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
-        if (h.role == Role.GIVER) return showSwapQr(h)
-        if (FakeCar.isFake(h)) {
-            // 시뮬레이션: 가짜 상대의 QR은 카메라로 찍을 수 없어 찍는 척만 하고 완료
-            val d = MaterialAlertDialogBuilder(this)
-                .setTitle("QR 찍는 중")
-                .setMessage("자리 넘겨준 분의 QR을 확인하고 있어요. (시뮬레이션)")
-                .setCancelable(false)
-                .show()
-            FakeCar.scan { d.dismiss(); completeByQr(this, h); render() }
-            return
-        }
-        scanSwapQr.launch(com.journeyapps.barcodescanner.ScanOptions()
-            .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
-            .setPrompt("자리 넘겨준 분의 QR을 비춰 주세요")
-            .setBeepEnabled(false)
-            .setOrientationLocked(false))
+    private fun startHold() {
+        stopHold()
+        binding.holdRing.max = HOLD_STEPS
+        holdStart = SystemClock.uptimeMillis()
+        ticker.post(holdTick)
     }
 
-    // 넘겨주는 사람: QR 보여 주기. 보여 주는 순간 '나는 완료'로 상대에게 알리고, 상대가 찍으면 연결이 끝나며 시트도 닫힘
-    private fun showSwapQr(h: Handoff) {
-        if (!h.swapped) pressSwap(this, h)
-        if (FakeCar.isFake(h)) FakeCar.partnerScansLater(this)  // 가짜 상대가 곧 찍음
-        val s = com.example.morningconnect.databinding.SheetSwapQrBinding.inflate(layoutInflater)
-        val size = 220.dp
-        s.qr.setImageBitmap(com.journeyapps.barcodescanner.BarcodeEncoder()
-            .encodeBitmap(swapQrText(h), com.google.zxing.BarcodeFormat.QR_CODE, size, size))
-        qrSheet?.dismiss()
-        qrSheet = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
-            setContentView(s.root)
-            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
-            behavior.skipCollapsed = true
-            setOnDismissListener { if (qrSheet === this) qrSheet = null }
-            show()
-        }
+    private fun stopHold(): Unit = with(binding) {
+        if (holdStart == 0L) return@with
+        holdStart = 0L
+        ticker.removeCallbacks(holdTick)
+        holdRing.isVisible = false
+        holdRing.progress = 0
         render()
     }
 
@@ -478,8 +466,71 @@ class MainActivity : AppCompatActivity() {
     private fun disconnect() {
         val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
         cancelMatch(this, h)
-        binding.status.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        binding.center.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         render()
+    }
+
+    private fun popOut(items: List<View>) = with(binding) {
+        ring.scaleX = 0.6f; ring.scaleY = 0.6f; ring.alpha = 0f
+        ring.animate().scaleX(1f).scaleY(1f).alpha(1f).spring(Spring.BOUNCY).start()
+        // 각 메뉴를 조금씩 늦게 출발. 역명판에 있던 메뉴(오늘의 룩·뉴스)는 그 자리에서 링으로 올라옴
+        val fromBottom = navPairs().associate { (bottom, ringItem) -> ringItem to bottom }
+        items.forEachIndexed { i, v ->
+            val bottom = fromBottom[v]
+            if (bottom != null) moveFrom(v, centerOnScreen(bottom), 1f / menu.scaleX) else popFromCenter(v, i * 40L)
+        }
+    }
+
+    // 교체 완료: 좌→우로 한 번 뒤집히며 뒷면이 나옴 (누름 = 초록, 취소 = 원래 흰 버튼). 반쯤(옆에서 보일 때) 배경을 바꿈
+    private fun flipSwap(done: Boolean) = with(binding) {
+        flip?.cancel()  // 튕기는 중에 또 누름
+        flipping = true
+        swap.cameraDistance = 3000 * resources.displayMetrics.density  // 원근을 조금 줘서 어느 쪽으로 뒤집히는지 보이게
+        // 반 바퀴(0→180°)를 스프링으로: 끝에서 살짝 더 돌았다 돌아오며 멈춤
+        var back = false
+        flip = ValueAnimator.ofFloat(0f, 180f).spring(FLIP_BOUNCE, FLIP_MS).apply {
+            addUpdateListener {
+                val deg = it.animatedValue as Float
+                // 90°(옆모습)를 넘으면 뒷면: 배경을 바꾸고 -90°부터 이어서 그림 (글자가 거울처럼 뒤집혀 보이지 않게)
+                if (!back && deg >= 90f) {
+                    back = true
+                    swap.setBackgroundResource(if (done) R.drawable.circle_menu_done else R.drawable.circle_menu)
+                }
+                swap.rotationY = if (back) deg - 180f else deg
+                // 뒷면이 다 보이면(처음 180°) 홈을 다시 그림: 둘 다 눌렀으면 이때 링이 닫힘. 남은 튕김은 그대로 이어짐
+                if (flipping && deg >= 180f) { flipping = false; render() }
+            }
+            doOnEnd {
+                swap.rotationY = 0f
+                if (flipping) { flipping = false; render() }
+            }
+            start()
+        }
+    }
+
+    // 링 6칸 (맨 위부터 시계 방향). 오늘의 룩·뉴스는 역명판 자리에서 링으로 옮겨 감
+    private fun ringItems() = with(binding) { listOf(partnerLook, talk, game, myLook, swap, news) }
+
+    // 역명판 메뉴 ↔ 링 버튼
+    private fun navPairs() = with(binding) { listOf(look to myLook, navNews to news) }
+
+    // 화면 위 가운데 좌표 (링의 크기·위치 조정까지 반영)
+    private fun centerOnScreen(v: View): FloatArray {
+        val p = IntArray(2).also(v::getLocationInWindow)
+        val s = if (v.parent == binding.menu) binding.menu.scaleX else 1f
+        return floatArrayOf(p[0] + v.width * s / 2, p[1] + v.height * s / 2)
+    }
+
+    // from(화면 좌표)에서 제자리로 통통 튀며 옮겨 옴. startScale: 출발할 때 크기 (자리마다 보이는 크기가 달라서)
+    private fun moveFrom(v: View, from: FloatArray, startScale: Float, onEnd: () -> Unit = {}) {
+        val to = centerOnScreen(v)
+        val s = if (v.parent == binding.menu) binding.menu.scaleX else 1f
+        v.translationX = (from[0] - to[0]) / s
+        v.translationY = (from[1] - to[1]) / s
+        v.scaleX = startScale; v.scaleY = startScale
+        // 멈춘 채 출발해 길을 따라 옮겨 가고 도착할 때 살짝 튐
+        v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setStartDelay(0).spring(Spring.BOUNCY).withEndAction(onEnd).start()
     }
 
     // 교체 완료!: 가운데 버튼을 초록으로 칠했다가 천천히 원래 흰색으로. 끝나면 문구도 원래대로
@@ -537,7 +588,10 @@ class MainActivity : AppCompatActivity() {
             PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1f),
             PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1f),
             PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.5f),
-        ).apply { duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE }
+        ).apply {
+            interpolator = SpringInterpolator(Spring.MS, Spring.SMOOTH)  // 되풀이라 안 튕기게. 모양만 쓰고 길이는 그대로
+            duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+        }
         b.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = pulse.start()
             override fun onViewDetachedFromWindow(v: View) = pulse.cancel()
@@ -588,7 +642,7 @@ class MainActivity : AppCompatActivity() {
 
     // 노선 카드 아래 자리('곧 내려요' 또는 연결 후 패널)가 모자라면 모자란 만큼만 카드 줄임 단계를 올림. 펼친 동안엔 판단하지 않음
     private fun shrinkBoardFor(height: Int, needDp: Int): Boolean {
-        if (picking || compact >= COMPACT_SAVE_DP.size) return false
+        if (choosing || compact >= COMPACT_SAVE_DP.size) return false
         var lack = needDp.dp - height
         if (lack <= 0) return false
         var level = compact
@@ -598,33 +652,36 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    // 접힌 구간 펼치기·접기: 노선 카드가 그대로 아래로 늘어나 중간 역들이 이어서 보임 (길면 카드 안에서 스크롤)
-    private fun showPicker(show: Boolean) = with(binding) {
-        if (picking == show) return@with
-        picking = show
-        if (!show) pickerScroll.scrollTo(0, 0)
-        TransitionManager.beginDelayedTransition(content, TransitionSet()
-            .setOrdering(TransitionSet.ORDERING_TOGETHER)
-            .addTransition(ChangeBounds()).addTransition(Fade())
-            .excludeChildren(pickerScroll, true)
-            .apply { SpringInterpolator(Spring.MS, Spring.SMOOTH).let { setInterpolator(it).setDuration(it.totalMs) } })
+    // 하차역 고르기 (원래 방식): 노선 카드를 펼쳐 지금 역부터 종점까지 보여 주고, 누른 역을 하차역으로. 다시 접으면 원래 카드
+    private fun showChooser(show: Boolean) = with(binding) {
+        if (choosing == show) return@with
+        choosing = show
+        pickerScroll.scrollTo(0, 0)
+        animateBoard()
         render()
     }
 
-    private enum class Row { PAST, NOW, NEXT, FOLD, DEST, SET }
+    // 카드·아래 버튼은 같이 늘고 줄며, 목록 안 줄들은 제자리 (카드가 늘어나며 아래 역이 드러남)
+    private fun animateBoard() = TransitionManager.beginDelayedTransition(binding.content, TransitionSet()
+        .setOrdering(TransitionSet.ORDERING_TOGETHER)
+        .addTransition(ChangeBounds()).addTransition(Fade())
+        .excludeChildren(binding.pickerScroll, true)
+        .apply { SpringInterpolator(Spring.MS, Spring.SMOOTH).let { setInterpolator(it).setDuration(it.totalMs) } })
+
+    private enum class Row { PAST, NOW, NEXT, DEST, SET }
 
     /**
-     * 노선 카드 줄을 채움 (A안): 지난 역 · 지금 역 · 다음 두 역 · 접힌 구간(N개 역 펼치기) · 하차역.
-     * - 하차역이 다음 두 역 안이면 접힌 구간 없이 그 역을 하차역 모양으로, 거기서 끝
-     * - 접힌 구간이 없거나 펼쳤으면 하차역 바로 앞 선은 실선, 접혀 있으면 점선
+     * 노선 카드 줄을 채움 (A안): 지난 역 · 지금 역 · 다음 두 역 · 하차역.
+     * - 하차역이 다음 두 역 안이면 그 역을 하차역 모양으로, 거기서 끝
+     * - 사이에 안 보이는 역이 있으면 하차역 바로 앞 선은 점선 (중간 역은 하차역 줄을 눌러 펼친 목록에서)
      * - 하차역이 없으면 마지막 줄은 '하차역 설정하기 ›'
      */
     private fun fillStops(cur: Int, dir: Int, dest: Int?) = with(binding) {
-        stopsFor = listOf(cur, dest, picking, compact)
+        stopsFor = listOf(cur, dest, compact, choosing)
         picker.removeAllViews()
         val ahead = Line.ahead(cur, dir)  // 종점까지 남은 역 수
         val left = dest?.let { Line.stopsBetween(cur, it, dir) }
-        val hidden = if (left == null) 0 else (left - shownNext - 1).coerceAtLeast(0)  // 접힌 역 수 N
+        val hidden = if (left == null) 0 else (left - shownNext - 1).coerceAtLeast(0)  // 안 보이는 중간 역 수
 
         // 이전 역 (출발 종점이면 자리만 차지). 짧은 화면 1단계부터는 줄 자체를 뺌
         nowIndex = if (compact >= 1) 0 else 1
@@ -633,6 +690,16 @@ class MainActivity : AppCompatActivity() {
         else addRow(PAST_ROW_DP).root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 
         val nowTop = if (compact >= 1) RouteRail.Seg.NONE else RouteRail.Seg.SOLID  // 지난 역 줄이 없으면 위로 선 없음
+        if (choosing) {
+            // 원래 방식: 지금 역 다음부터 종점까지 모두 펼쳐 두고 눌러서 하차역으로 (지금 하차역은 '내릴 역')
+            stopRow(Row.NOW, cur, 0, top = nowTop, bottom = if (ahead > 0) RouteRail.Seg.SOLID else RouteRail.Seg.NONE)
+            for (i in 1..ahead) stopRow(Row.NEXT, Line.step(cur, i, dir), i, bottom = if (i < ahead) RouteRail.Seg.SOLID else RouteRail.Seg.NONE)
+            alarmRow()
+            closeRow()
+            sizeScroll()
+            pickerScroll.post { placeTrain() }
+            return@with
+        }
         if (left == 0) {  // 지금 역이 하차역
             stopRow(Row.NOW, cur, 0, top = nowTop, bottom = RouteRail.Seg.NONE)
         } else {
@@ -642,15 +709,12 @@ class MainActivity : AppCompatActivity() {
                 val st = Line.step(cur, i, dir)
                 if (st == dest) { stopRow(Row.DEST, st, i); break }
                 val more = i < lastShown || left != null
-                stopRow(Row.NEXT, st, i, bottom = if (more) RouteRail.Seg.SOLID else RouteRail.Seg.NONE)
+                // 하차역까지 사이에 안 보이는 역이 있으면 마지막 다음 역 아래부터 점선
+                val toHidden = i == lastShown && hidden > 0
+                stopRow(Row.NEXT, st, i, bottom = if (!more) RouteRail.Seg.NONE else if (toHidden) RouteRail.Seg.DASH else RouteRail.Seg.SOLID)
             }
             if (left != null && left > shownNext) {
-                if (hidden > 0) {
-                    foldRow(hidden)
-                    if (picking) for (i in shownNext + 1 until left) stopRow(Row.NEXT, Line.step(cur, i, dir), i)
-                }
-                val dashed = hidden > 0 && !picking
-                stopRow(Row.DEST, dest, left, top = if (dashed) RouteRail.Seg.DASH else RouteRail.Seg.SOLID)
+                stopRow(Row.DEST, dest, left, top = if (hidden > 0) RouteRail.Seg.DASH else RouteRail.Seg.SOLID)
             }
             if (dest == null) setRow()
         }
@@ -690,6 +754,9 @@ class MainActivity : AppCompatActivity() {
                 r.rail.mark = RouteRail.Mark.NEXT
                 r.name.textSize = 15f; r.name.typeface = font(600)
                 r.right.text = "${i}정거장"
+                if (choosing && station == stopsFor?.get(1)) {  // 고르는 중: 지금 하차역 표시
+                    r.right.text = "내릴 역"; r.right.setTextColor(getColor(R.color.dest_text)); r.right.typeface = font(700)
+                }
             }
             Row.DEST -> {
                 r.rail.mark = RouteRail.Mark.DEST
@@ -702,7 +769,7 @@ class MainActivity : AppCompatActivity() {
                 r.root.updateLayoutParams<LinearLayout.LayoutParams> { marginStart = -12.dp; marginEnd = -12.dp }
                 r.root.setPadding(12.dp, 0, 12.dp, 0)
                 r.root.foreground = getDrawable(R.drawable.ripple_row_dest)
-                r.root.setOnClickListener { open<DestinationActivity>() }  // 하차역 바꾸기
+                r.root.setOnClickListener { showChooser(true) }  // 하차역 바꾸기: 카드를 펼쳐 다른 역 고르기
                 r.root.contentDescription = "내릴 역 $name, ${i}정거장 남음. 눌러서 하차역 바꾸기"
                 return
             }
@@ -711,27 +778,12 @@ class MainActivity : AppCompatActivity() {
         var desc = "$name, ${r.right.text}".trimEnd(',', ' ')
         r.root.background = getDrawable(R.drawable.ripple_row)
         // 펼쳐 있으면 그 역을 하차역으로. 길게 누르면 지금 위치를 이 역으로 맞춤
-        if (picking && type == Row.NEXT) {
+        if (choosing && type == Row.NEXT) {
             r.root.setOnClickListener { pickDestination(station) }
             desc += ". 눌러서 하차역으로 정하기"
         }
         r.root.contentDescription = desc
         r.root.setOnLongClickListener { askSetCurrent(station); true }
-    }
-
-    // 접힌 구간: 점선 + 'N개 역 펼치기 ⌄' (펼치면 실선 + '접기 ⌃'). 줄 전체가 버튼
-    private fun foldRow(hidden: Int) {
-        val r = addRow(FOLD_ROW_DP)
-        val dash = if (picking) RouteRail.Seg.SOLID else RouteRail.Seg.DASH
-        r.rail.top = dash; r.rail.bottom = dash
-        r.name.isVisible = false
-        r.right.isVisible = false
-        r.chip.isVisible = true
-        r.chip.text = if (picking) "접기" else "${hidden}개 역 펼치기"
-        r.chip.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (picking) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, 0)
-        r.root.background = getDrawable(R.drawable.ripple_row)
-        r.root.contentDescription = if (picking) "중간 역 ${hidden}개 접기" else "중간 역 ${hidden}개 펼치기"
-        r.root.setOnClickListener { showPicker(!picking) }
     }
 
     // 하차역을 아직 안 정했을 때 마지막 줄
@@ -743,7 +795,33 @@ class MainActivity : AppCompatActivity() {
         r.right.compoundDrawableTintList = getColorStateList(R.color.line_color)
         r.root.background = getDrawable(R.drawable.ripple_row)
         r.root.contentDescription = "하차역 설정하기"
+        r.root.setOnClickListener { showChooser(true) }  // 카드를 펼쳐 역 고르기
+    }
+
+    // 하차역 고르는 중 맨 아래: 하차역 알림 화면 (몇 정거장 전에 알릴지 · 역 검색)
+    private fun alarmRow() {
+        val r = addRow(NEXT_ROW_DP)
+        r.name.text = "하차역 알림 설정"
+        r.name.textSize = 15f; r.name.typeface = font(700); r.name.setTextColor(getColor(R.color.line_color))
+        r.right.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_small, 0)
+        r.right.compoundDrawableTintList = getColorStateList(R.color.line_color)
+        r.root.background = getDrawable(R.drawable.ripple_row)
+        r.root.contentDescription = "하차역 알림 설정"
         r.root.setOnClickListener { open<DestinationActivity>() }
+    }
+
+    // 하차역 고르는 중 맨 아래: 고르지 않고 접기
+    private fun closeRow() {
+        val r = addRow(CLOSE_ROW_DP)
+        r.rail.top = RouteRail.Seg.NONE; r.rail.bottom = RouteRail.Seg.NONE
+        r.name.isVisible = false
+        r.right.isVisible = false
+        r.chip.isVisible = true
+        r.chip.text = "접기"
+        r.chip.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_up, 0)
+        r.root.background = getDrawable(R.drawable.ripple_row)
+        r.root.contentDescription = "하차역 고르기 접기"
+        r.root.setOnClickListener { showChooser(false) }
     }
 
     // 굵기별 글꼴 (Medium 500 · SemiBold 600 · Bold 700 · ExtraBold 800). 기기에 없는 굵기는 가까운 것으로
@@ -756,11 +834,11 @@ class MainActivity : AppCompatActivity() {
         val w = (pickerScroll.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - 40.dp))
         picker.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val h = picker.measuredHeight
-        pickerScroll.updateLayoutParams { height = if (picking) minOf(h, PICKER_MAX_DP.dp) else h }
+        pickerScroll.updateLayoutParams { height = if (choosing) minOf(h, PICKER_MAX_DP.dp) else h }
     }
 
     // 내 위치 점: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지 (목록을 스크롤하면 같이 움직임).
-    // 다음 줄이 접힌 구간·하차역 설정이면 숨김
+    // 다음 줄이 하차역 설정이면 숨김
     private fun placeTrain() = with(binding) {
         val now = picker.getChildAt(nowIndex)
         val next = picker.getChildAt(nowIndex + 1)
@@ -782,7 +860,7 @@ class MainActivity : AppCompatActivity() {
         }
         store.destination = Destination(station, store.alertBefore, clock.arrivalAt(station))
         ArrivalAlarm.schedule(this)
-        showPicker(false)
+        showChooser(false)
     }
 
     private fun askSetCurrent(station: Int) {
@@ -809,11 +887,7 @@ class MainActivity : AppCompatActivity() {
         }
         val h = Handoff.fromJson(store.handoff)
         if (h != null && h.stage == Stage.MATCHED) return  // 연결 중엔 짧게 눌러도 아무 일 없음 (3초 누르면 해제, 상대 룩은 링 메뉴)
-        if (store.stopsLeft() == null) {
-            toast("먼저 내릴 역을 정해 주세요")
-            open<DestinationActivity>()
-            return
-        }
+        if (store.stopsLeft() == null) return showChooser(true)  // 하차역부터: 노선 카드를 펼쳐 고름 (원래 방식)
         SendDown.start(this)
         render()
     }

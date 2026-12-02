@@ -60,9 +60,11 @@ class FlowTest {
             assertEquals(1f, a.findViewById<android.view.View>(R.id.center).scaleX, 0.01f)
             assertEquals(0f, a.findViewById<android.view.View>(R.id.game).translationX, 0.01f)
             assertEquals(1f, a.findViewById<android.view.View>(R.id.game).alpha, 0.01f)
+            // 새 창 없음 (앱을 열 때 뜬 착석 여부 시트는 그대로)
+            val before = ShadowDialog.getLatestDialog()
             a.findViewById<android.view.View>(R.id.center).performClick()
             assertNull(shadowOf(a).nextStartedActivity)
-            assertNull(ShadowDialog.getLatestDialog())
+            assertTrue(ShadowDialog.getLatestDialog() === before)
         }
         val h = Handoff.fromJson(store.handoff)!!
         assertEquals(Stage.MATCHED, h.stage)
@@ -106,16 +108,49 @@ class FlowTest {
     fun home_withoutDestination_picksStopInCard() {
         store.destination = null
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
-            // 곧 내려요를 누르면 화면을 넘기지 않고 노선 카드에서 하차역 고르기
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            fun rows() = (0 until picker.childCount).map(picker::getChildAt)
+            fun choices() = rows().filter { it.contentDescription?.endsWith("하차역으로 정하기") == true }
+            // 노선 카드 맨 아래 줄은 '하차역 설정하기'. 곧 내려요를 누르면 화면을 넘기지 않고 카드를 펼쳐 하차역 고르기
+            assertEquals("하차역 설정하기", rows().last().contentDescription)
             a.findViewById<android.view.View>(R.id.center).performClick()
             assertNull(shadowOf(a).nextStartedActivity)
-            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
-            assertTrue(a.findViewById<android.view.View>(R.id.pickerSettings).isShown)
-            assertEquals(Line.ahead(store.clock.current(), store.clock.dir) + 2, picker.childCount)  // 이전 역부터 종점까지
-            picker.getChildAt(4).performClick()  // 이전·지금 다음으로 3정거장 뒤
+            assertNull(store.handoff)
+            assertEquals(Line.ahead(store.clock.current(), store.clock.dir), choices().size)  // 지금 역 다음부터 종점까지
+            assertTrue(rows().any { it.contentDescription == "하차역 알림 설정" })
+            choices()[2].performClick()  // 3정거장 뒤
             idle(1)
             assertEquals(Line.step(store.clock.current(), 3, store.clock.dir), store.destination!!.station)
-            assertTrue(!a.findViewById<android.view.View>(R.id.pickerSettings).isShown)  // 접힘
+            assertTrue(choices().isEmpty())  // 접힘
+        }
+    }
+
+    @Test
+    fun home_destRow_reopensPickerInCard() {
+        // 하차역(대방)이 있을 때 노선 끝의 내릴 역 줄을 누르면 카드를 펼쳐 다른 역으로 바꿀 수 있고, '접기'로 그대로 닫음
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            fun rows() = (0 until picker.childCount).map(picker::getChildAt)
+            rows().first { it.contentDescription?.startsWith("내릴 역") == true }.performClick()
+            idle(1)
+            assertNull(shadowOf(a).nextStartedActivity)
+            assertTrue(rows().any { it.contentDescription?.startsWith("대방, 내릴 역") == true })  // 지금 하차역 표시
+            rows().first { it.contentDescription == "하차역 고르기 접기" }.performClick()
+            idle(1)
+            assertEquals(sadang, store.destination!!.station)
+            assertTrue(rows().none { it.contentDescription?.endsWith("하차역으로 정하기") == true })
+        }
+    }
+
+    @Test
+    fun home_hiddenStops_noFoldButton() {
+        // 서울역 → 대방 4정거장: 다음 두 역 뒤 중간 역은 펼치기 버튼 없이 점선으로만 (펼쳐 보려면 하차역 줄을 누름)
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            val rows = (0 until picker.childCount).map(picker::getChildAt)
+            assertTrue(rows.none { it.contentDescription?.contains("펼치기") == true })
+            assertTrue(rows.last().contentDescription!!.startsWith("내릴 역 대방"))
+            assertEquals(5, rows.size)  // 지난 역 · 지금 역 · 다음 두 역 · 하차역
         }
     }
 
@@ -171,8 +206,8 @@ class FlowTest {
             assertEquals("교체 완료!", a.findViewById<TextView>(R.id.centerTitle).text)
             idle(3)
             assertEquals("곧 내려요", a.findViewById<TextView>(R.id.centerTitle).text)
-            // 하단 버튼이 가운데 버튼 밑으로 내려온 뒤 하단 줄은 다시 위 층 (터치를 받게)
-            assertEquals(0f, a.findViewById<android.view.View>(R.id.bottomNav).translationZ, 0.01f)
+            // 두 메뉴가 가운데 버튼 밑으로 내려온 뒤 역명판은 다시 위 층 (터치를 받게)
+            assertEquals(0f, a.findViewById<android.view.View>(R.id.signboard).translationZ, 0.01f)
         }
         // 상대가 먼저 누름: 내가 누르는 순간 끝
         val h2 = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; this.partner = partner }
@@ -278,4 +313,5 @@ class FlowTest {
             assertEquals(NewsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
         }
     }
+
 }

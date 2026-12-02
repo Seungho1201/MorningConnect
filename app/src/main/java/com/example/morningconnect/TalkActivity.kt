@@ -1,5 +1,6 @@
 package com.example.morningconnect
 
+import android.animation.ValueAnimator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 class TalkActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTalkBinding
     private var net: BleSeatNetwork? = null
+    private var scrollAnim: ValueAnimator? = null  // 새 말로 내려가는 스크롤
     private var present: Set<Int>? = null  // 지난번에 본 같은 칸 사람 (들어오고 나감 안내용)
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -154,7 +156,15 @@ class TalkActivity : AppCompatActivity() {
         with(binding) {
             if (lp == null) lines.addView(view) else lines.addView(view, lp)
             if (lines.childCount > BleSeatNetwork.TALK_KEEP) lines.removeViewAt(0)
-            scroll.post { scroll.smoothScrollTo(0, lines.height) }
+            scroll.post {
+                // 맨 아래(새 말)까지 스프링으로 내려감
+                val bottom = (lines.height + scroll.paddingTop + scroll.paddingBottom - scroll.height).coerceAtLeast(0)
+                scrollAnim?.cancel()
+                scrollAnim = ValueAnimator.ofInt(scroll.scrollY, bottom).spring(Spring.SMOOTH).apply {
+                    addUpdateListener { scroll.scrollTo(0, it.animatedValue as Int) }
+                    start()
+                }
+            }
         }
     }
 
