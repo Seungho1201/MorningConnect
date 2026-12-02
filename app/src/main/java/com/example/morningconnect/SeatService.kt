@@ -1,6 +1,7 @@
 package com.example.morningconnect
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,6 +15,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
@@ -69,31 +74,76 @@ class SeatService : Service() {
         net.onOffer = ::notifyOffer
         net.onTaken = { id -> getSystemService(NotificationManager::class.java).cancel(TAG, id.hashCode()) }
         net.onLeft = ::partnerLeft
-        net.onSwapped = { from, session -> partnerSwapped(this, from, session) }
+        net.onSwapped = { from, session, on -> partnerSwapped(this, from, session, on) }
         SeatNetwork.instance = net
+        refreshNow()
         // 앱이 다시 켜져도, 자리 교체 완료를 눌러 둔 상태면 상대에게 계속 알림
         Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.swapped }?.let { net.swapped(it, done = false) }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        ticker.removeCallbacks(refresh)
         unregisterReceiver(bluetoothState)
         (SeatNetwork.instance as? BleSeatNetwork)?.stop()
         SeatNetwork.instance = SimulatedSeatNetwork()
         super.onDestroy()
     }
 
-    private fun ongoing() = NotificationCompat.Builder(this, channel(this, BG_CHANNEL))
-        .setSmallIcon(R.drawable.ic_bluetooth)
-        .setContentTitle("같은 칸 자리 알림을 받고 있어요")
-        .setContentText("블루투스로 가까운 사람을 찾는 중")
-        .setOngoing(true)
-        .setContentIntent(activity(this, 10, Intent(this, MainActivity::class.java)))
-        .addAction(
-            R.drawable.ic_stop, "끄기",
-            PendingIntent.getService(this, 11, Intent(this, SeatService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE),
-        )
-        .build()
+    // 켜져 있는 동안의 알림 = 실시간 업데이트(Live Update). 같은 칸 인원·자리 알림이 바뀔 때만 다시 띄움
+    private val ticker = Handler(Looper.getMainLooper())
+    private var shownLive: Live? = null
+    private val refresh = object : Runnable {
+        override fun run() {
+            val live = now()
+            if (live != shownLive) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(live))
+            ticker.postDelayed(this, LIVE_REFRESH_MS)
+        }
+    }
+
+    private fun refreshNow() {
+        ticker.removeCallbacks(refresh)
+        ticker.post(refresh)
+    }
+
+    // 지금 같은 칸 상태: 인원, 누가 '곧 내려요'를 알렸으면 그 자리 (이미 주고받는 중이면 안 띄움),
+    // 내가 알리는 중이면 연결 중, 연결됐으면 연결 완료 + 상대 거리
+    private fun now(): Live {
+        val net = SeatNetwork.instance as? BleSeatNetwork
+        val offer = if (store.handoff == null) net?.offers()?.firstOrNull()?.second else null
+        val sendingTo = if (SendDown.waiting) store.destination?.station else null
+        val partner = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner
+        val partnerFar = partner?.let { distanceText(net?.distance(it.device)) }
+        return live(net?.nearby()?.size ?: 0, offer, sendingTo, partnerFar)
+    }
+
+    private fun ongoing(live: Live = now()): Notification {
+        shownLive = live
+        val n = NotificationCompat.Builder(this, channel(this, BG_CHANNEL))
+            .setSmallIcon(R.drawable.ic_bluetooth)
+            .setContentTitle(live.title)
+            .setContentText(live.text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(activity(this, 10, home(this)))  // 누르면 홈 (자리 알림은 링 위 프로필로 떠 있음)
+            // 실시간 업데이트로 올려 달라고 요청: 상태 표시줄 칩·잠금 화면, 삼성은 Now Bar (지원 안 하는 폰은 무시)
+            // shortcut: androidx.core 1.10 이라 NotificationCompat.setRequestPromotedOngoing 이 없어 같은 키를 직접 넣음. core 를 올리면 그걸로
+            .addExtras(Bundle().apply { putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+            .apply {
+                // 누가 '곧 내려요'를 알렸으면 '끄기' 대신 '바로 연결' (홈을 열며 곧장 '갈게요')
+                val offer = live.offerId
+                if (offer != null) addAction(
+                    R.drawable.ic_link, "바로 연결",
+                    activity(this@SeatService, 14, home(this@SeatService).putExtra(MainActivity.EXTRA_ACCEPT, offer)),
+                ) else addAction(
+                    R.drawable.ic_stop, "끄기",
+                    PendingIntent.getService(this@SeatService, 11, Intent(this@SeatService, SeatService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE),
+                )
+            }
+            .build()
+        // 상태 표시줄 칩 글자 (Android 16 부터)
+        return if (Build.VERSION.SDK_INT >= 36) Notification.Builder.recoverBuilder(this, n).setShortCriticalText(live.chip).build() else n
+    }
 
     // 연결된 상대가 해제함: 이 폰도 연결을 풂 (해제한 쪽만 약속 불이행). 지금 연결 상대가 보낸 것만 믿음
     private fun partnerLeft(from: Int, session: String) {
@@ -102,19 +152,19 @@ class SeatService : Service() {
         if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from) return
         store.handoff = null
         onPartnerChanged?.let { it(); return }
-        post(this, ONGOING_ID + 2, "상대가 연결을 해제했어요", "자리 인계가 취소됐어요", activity(this, 13, Intent(this, MainActivity::class.java)))
+        post(this, ONGOING_ID + 2, "상대가 연결을 해제했어요", "자리 인계가 취소됐어요", activity(this, 13, home(this)))
     }
 
     // 받는 사람: 같은 칸 사람이 '곧 내려요'를 알렸을 때
     private fun notifyOffer(h: Handoff) {
+        refreshNow()  // 실시간 알림도 바로 '자리가 곧 비어요'로
         val store = store
         if (store.handoff != null) return  // 이미 자리를 주고받는 중
         onOfferInApp?.let { it(h); return }  // 게임 화면이 떠 있으면 그 위에 바로 띄움
-        val open = Intent(this, ReceiveActivity::class.java).putExtra(ReceiveActivity.EXTRA_HANDOFF, h.toJson().toString())
         post(
             this, h.id.hashCode(), "같은 칸 자리가 곧 비어요",
             "${Line.at(h.destStation).name}에서 내릴 예정이에요 · 눌러서 확인",
-            activity(this, h.id.hashCode(), open),
+            activity(this, h.id.hashCode(), home(this)),  // 누르면 홈: 링 위 그 사람 프로필을 눌러 '갈게요'
         )
     }
 
@@ -123,6 +173,20 @@ class SeatService : Service() {
         private const val CHANNEL = "seat"
         private const val BG_CHANNEL = "seat_bg"
         private const val ONGOING_ID = 2
+        private const val LIVE_REFRESH_MS = 1_000L  // 같은 칸 인원·자리 알림이 바뀌었는지 보는 간격
+
+        // 실시간 알림 내용. chip = 상태 표시줄 칩 글자 (7자 안쪽만 다 보임)
+        data class Live(val title: String, val text: String, val chip: String, val offerId: String? = null)
+
+        // sendingTo: 내가 '곧 내려요'를 알리는 중이면 내릴 역. partnerFar: 연결됐으면 상대와의 거리 문구
+        fun live(nearby: Int, offer: Handoff?, sendingTo: Int? = null, partnerFar: String? = null) = when {
+            partnerFar != null -> Live("연결 완료", "상대 $partnerFar", "연결 완료")
+            sendingTo != null -> Live("연결 중", "${Line.at(sendingTo).name}에서 내린다고 알리는 중 · '갈게요'를 기다려요", "연결 중")
+            offer != null -> Live(
+                "같은 칸 자리가 곧 비어요", "${Line.at(offer.destStation).name}에서 내리는 분이 있어요 · 눌러서 확인", "자리", offer.id,
+            )
+            else -> Live("같은 칸 ${nearby}명", "자리를 넘기는 사람이 나오면 바로 알려 드려요", "${nearby}명")
+        }
         private const val ACTION_STOP = "com.example.morningconnect.SEAT_STOP"
 
         val permissions: List<String>
@@ -157,6 +221,9 @@ class SeatService : Service() {
 
         val running get() = (SeatNetwork.instance as? BleSeatNetwork)?.scanning == true
 
+        // 둘 다 교체 완료를 눌러 끝난 시각 (홈 가운데 버튼이 잠깐 초록 '교체 완료!')
+        var swapDoneAt = 0L
+
         // 알림 대신 화면 안에서 자리 알림을 받을 화면 (미니게임 중)
         var onOfferInApp: ((Handoff) -> Unit)? = null
 
@@ -165,8 +232,8 @@ class SeatService : Service() {
 
         // 넘겨주는 사람: 앱이 뒤에 있을 때 누가 '갈게요'를 눌렀다고 알림
         fun notifyMatched(context: Context) = post(
-            context, ONGOING_ID + 1, "연결됐어요", "상대가 자리 앞으로 오고 있어요 · 눌러서 서로 찾기",
-            activity(context, 12, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            context, ONGOING_ID + 1, "연결이 완료됐어요!", "상대가 자리 앞으로 오고 있어요 · 눌러서 서로 찾기",
+            activity(context, 12, home(context)),
         )
 
         private fun post(context: Context, id: Int, title: String, text: String, open: PendingIntent) {
@@ -184,6 +251,10 @@ class SeatService : Service() {
                 .build()
             context.getSystemService(NotificationManager::class.java).notify(TAG, id, n)
         }
+
+        // 알림을 누르면 홈으로 (위에 열린 화면은 닫고, 떠 있던 홈은 그대로 씀)
+        private fun home(context: Context) =
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         private fun activity(context: Context, code: Int, intent: Intent) = PendingIntent.getActivity(
             context, code, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -250,12 +321,20 @@ fun pressSwap(context: Context, h: Handoff) {
     context.store.handoff = h.toJson()
 }
 
-// 연결된 상대가 자리 교체 완료를 누름. 지금 연결 상대가 보낸 것만 믿음 (광고가 반복돼 여러 번 들어옴)
-fun partnerSwapped(context: Context, from: Int, session: String) {
+// 교체 완료를 다시 눌러 취소 (아직 상대가 안 눌렀을 때만 가능, 둘 다 누르면 바로 끝나므로)
+fun cancelSwap(context: Context, h: Handoff) {
+    if (!h.swapped) return
+    h.swapped = false
+    SeatNetwork.instance.unswapped(h)
+    context.store.handoff = h.toJson()
+}
+
+// 연결된 상대가 교체 완료를 누름(on)·취소함. 지금 연결 상대가 보낸 것만 믿음 (광고가 반복돼 여러 번 들어옴)
+fun partnerSwapped(context: Context, from: Int, session: String, on: Boolean = true) {
     val h = Handoff.fromJson(context.store.handoff) ?: return
-    if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from || h.partnerSwapped) return
-    h.partnerSwapped = true
-    if (h.swapped) finishSwap(context, h) else context.store.handoff = h.toJson()
+    if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from || h.partnerSwapped == on) return
+    h.partnerSwapped = on
+    if (h.swapped && on) finishSwap(context, h) else context.store.handoff = h.toJson()
     SeatService.onPartnerChanged?.invoke()
 }
 
@@ -266,6 +345,7 @@ private fun finishSwap(context: Context, h: Handoff) {
     context.store.keepPromise(gave = h.role == Role.GIVER)  // 약속 이행 기록 (신뢰도)
     SwapDone.last = h.role
     context.store.handoff = null
+    SeatService.swapDoneAt = SystemClock.elapsedRealtime()
 }
 
 // ── 자리 교체 완료: QR ──

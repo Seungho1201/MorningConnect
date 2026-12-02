@@ -6,8 +6,8 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
 import androidx.constraintlayout.widget.ConstraintLayout
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -113,12 +113,12 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
 
     override fun performClick() = super.performClick()
 
-    // 관성 + 가장 가까운 자리로 맞춤
+    // 관성 + 가장 가까운 자리로 맞춤. 손을 뗄 때 돌던 속도를 이어받아 스프링으로 (애플 initialSpringVelocity)
     private fun settle() {
         val target = Math.round((offset + velocity * 0.25f) / step) * step
-        anim = ValueAnimator.ofFloat(offset, target).apply {
-            duration = 450
-            interpolator = DecelerateInterpolator(1.6f)
+        val distance = target - offset
+        val v = if (abs(distance) < 0.01f) 0f else velocity / distance  // 전체 거리를 1로 본 초당 속도
+        anim = ValueAnimator.ofFloat(offset, target).spring(Spring.SNAPPY, velocity = v).apply {
             addUpdateListener { offset = it.animatedValue as Float; apply() }
             start()
         }
@@ -128,9 +128,7 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     fun rotateBy(slots: Int) {
         anim?.cancel()
         val target = Math.round(offset / step) * step + slots * step
-        anim = ValueAnimator.ofFloat(offset, target).apply {
-            duration = 350
-            interpolator = DecelerateInterpolator()
+        anim = ValueAnimator.ofFloat(offset, target).spring(Spring.SNAPPY).apply {
             addUpdateListener { offset = it.animatedValue as Float; apply() }
             start()
         }

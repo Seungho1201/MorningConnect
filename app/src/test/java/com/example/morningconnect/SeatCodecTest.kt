@@ -39,6 +39,7 @@ class SeatCodecTest {
         assertEquals(3, m.receiver); assertArrayEquals(secret, m.secret); assertTrue(m.confirmed)
 
         assertEquals(SeatMsg.Swapped(1, 2), roundTrip(SeatMsg.Swapped(1, 2)))
+        assertEquals(SeatMsg.Swapped(1, 2, on = false), roundTrip(SeatMsg.Swapped(1, 2, on = false)))
         assertEquals(SeatMsg.Leave(1, 2), roundTrip(SeatMsg.Leave(1, 2)))
         val p = roundTrip(SeatMsg.Presence(9, peer)) as SeatMsg.Presence
         assertEquals(9, p.from); assertEquals(look, p.peer.look); assertNull(p.clock)

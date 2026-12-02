@@ -6,7 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
-import android.content.pm.ApplicationInfo
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,15 +19,12 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.AnticipateInterpolator
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
-import android.view.animation.PathInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isInvisible
@@ -42,12 +39,13 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_SEND_DOWN = "sendDown"
+        const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
         private const val MATCHED_NEED_DP = 220 // 연결 후 패널이 스크롤 없이 상태 바·상대 카드까지는 보이려면 필요한 높이
         private const val MENU_DROP_DP = 28  // 원형 메뉴를 남는 공간 안에서 이만큼 아래로
-        private const val BOARD_ANIM_MS = 320L  // 노선 카드 펼치기·접기
-        private const val MOVE_MS = 400L  // 연결 전/후 화면이 바뀔 때 나타나는 시간
+        private const val PRESS_MS = 250L  // 가운데 버튼 누를 때 스프링 길이 (손에 바로 반응하게 기본 0.5초보다 짧게)
+        private const val CELEBRATE_MS = 2_500L  // 교체가 끝나면 가운데 버튼이 초록에서 원래 색으로 돌아오는 시간
         // 노선 카드 줄 높이 (item_route). 지난 역·접힌 구간은 터치 영역 48dp 를 지키려고 48
         private const val PAST_ROW_DP = 48
         private const val NOW_ROW_DP = 60
@@ -76,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private var menusShown: Boolean? = null   // 연결 후 패널을 보여 주는 중인지 (null = 아직 한 번도 안 그림)
     private var autoAccepting = false         // 서 있을 때 자리 알림에 자동으로 '갈게요'를 보내기 직전
     private var statusPulse: ObjectAnimator? = null  // 연결 상태 점의 링이 천천히 커졌다 작아짐
+    private var celebrate: ValueAnimator? = null  // 교체 완료! 가운데 버튼 색 (초록 → 흰색)
     private val tick = object : Runnable {
         override fun run() {
             render()
@@ -138,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             matchedScroll.clipToOutline = true
         }
         if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
-        if (savedInstanceState == null) sendDownFrom(intent)
+        if (savedInstanceState == null) fromNotification(intent)
         // 앱에 들어오면 먼저 지금 앉아 있는지 물어봄 (알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음)
         if (savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED)
             binding.root.post { if (!isFinishing) askSeat { render() } }
@@ -147,12 +146,18 @@ class MainActivity : AppCompatActivity() {
     // 하차 알림의 '같은 칸에 알리기'
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        sendDownFrom(intent)
+        fromNotification(intent)
     }
 
-    private fun sendDownFrom(intent: Intent) {
+    // 알림에서 온 요청: 하차 알림의 '같은 칸에 알리기', 실시간 알림의 '바로 연결'(링 위 프로필을 누른 것과 같음)
+    private fun fromNotification(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_SEND_DOWN, false) && !SendDown.waiting) onSendDown()
+        intent.getStringExtra(EXTRA_ACCEPT)?.let { id ->
+            val h = (SeatNetwork.instance as? BleSeatNetwork)?.offers()?.firstOrNull { it.second.id == id }?.second
+            if (h != null && store.handoff == null) acceptOffer(h) else toast("그 자리 알림은 이미 끝났어요")
+        }
         intent.removeExtra(EXTRA_SEND_DOWN)
+        intent.removeExtra(EXTRA_ACCEPT)
     }
 
     // 원형 메뉴(400x400dp)를 남는 공간(폭·높이)에 맞게 줄임. 고정 화면이라 작은 폰에서도 스크롤 없이 다 보이게
@@ -169,8 +174,7 @@ class MainActivity : AppCompatActivity() {
             menuFitted = true
         } else {
             // 노선 카드가 펼쳐지고 접힐 때 같은 속도로 따라감 (한 번에 튀지 않게)
-            m.animate().scaleX(scale).scaleY(scale).translationY(drop)
-                .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()).start()
+            m.animate().scaleX(scale).scaleY(scale).translationY(drop).spring(Spring.SMOOTH).start()
         }
     }
 
@@ -219,6 +223,10 @@ class MainActivity : AppCompatActivity() {
             // 연결되면 노선 카드 아래가 기능별 패널로 바뀜 (곧 내려요·역명판은 숨김)
             val matched = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }
             showMenus(matched != null)
+            // 자리 교체가 막 끝남: 가운데 버튼이 초록 '교체 완료!'에서 원래대로
+            val sinceSwap = SystemClock.elapsedRealtime() - SeatService.swapDoneAt
+            val celebrating = matched == null && SeatService.swapDoneAt > 0 && sinceSwap in 0 until CELEBRATE_MS
+            if (celebrating && celebrate == null) celebrate(CELEBRATE_MS - sinceSwap)
             centerIcon.isVisible = !waiting && accepting == null
             val net = SeatNetwork.instance as? BleSeatNetwork
             // '곧 내려요'를 알린 사람은 원 둘레에 프로필 (이미 자리를 주고받는 중이면 안 띄움)
@@ -227,8 +235,12 @@ class MainActivity : AppCompatActivity() {
             // 같은 칸에 실제 사람이 없으면 (디버그 빌드) 가짜 승객의 자리 알림도 함께
             val offers = if (store.handoff == null) net?.offers().orEmpty().map { it.second } +
                 FakeCar.offers(this@MainActivity, standing) { render() } else emptyList()
-            centerIcon.setImageResource(if (standing && !waiting) R.drawable.ic_handle else R.drawable.ic_arrow_down)
-            centerTitle.textSize = if (standing && !waiting && accepting == null) 22f else 26.5f
+            centerIcon.setImageResource(when {
+                celebrating -> R.drawable.ic_check
+                standing && !waiting -> R.drawable.ic_handle
+                else -> R.drawable.ic_arrow_down
+            })
+            centerTitle.textSize = if (standing && !waiting && accepting == null && !celebrating) 22f else 26.5f
             when {
                 matched != null -> renderMatched(matched)
                 accepting != null -> {
@@ -240,6 +252,11 @@ class MainActivity : AppCompatActivity() {
                     centerTitle.text = "알리는 중"
                     centerSub.text = "누르면 알림 취소"
                     center.contentDescription = "곧 내려요 알림 취소"
+                }
+                celebrating -> {
+                    centerTitle.text = "교체 완료!"
+                    centerSub.text = ""
+                    center.contentDescription = "교체 완료! 자리 교체가 끝났어요"
                 }
                 standing -> {
                     centerTitle.text = "자리 찾는 중"
@@ -308,7 +325,7 @@ class MainActivity : AppCompatActivity() {
             appear.forEach { v ->
                 v.animate().cancel()
                 v.translationY = 24.dp.toFloat(); v.alpha = 0f
-                v.animate().translationY(0f).alpha(1f).setDuration(MOVE_MS).setInterpolator(DecelerateInterpolator()).start()
+                v.animate().translationY(0f).alpha(1f).spring(Spring.SMOOTH).start()
             }
         }
         if (!show) { statusPulse?.cancel(); statusPulse = null }
@@ -404,8 +421,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun press(down: Boolean) {
         val s = CENTER_BIG * (if (down) PRESSED else 1f)
-        binding.center.animate().scaleX(s).scaleY(s).setStartDelay(0).setDuration(if (down) 100 else 250)
-            .setInterpolator(if (down) DecelerateInterpolator() else OvershootInterpolator(3f)).start()
+        // 누를 때는 안 튕기게, 뗄 때는 통통
+        binding.center.animate().scaleX(s).scaleY(s).setStartDelay(0)
+            .run { if (down) spring(Spring.SNAPPY, PRESS_MS) else spring(Spring.BOUNCY, PRESS_MS + 50) }.start()
     }
 
     // 자리 교체 완료 (QR): 넘겨주는 사람은 QR을 보여 주고, 받는 사람은 카메라로 그 QR을 찍음. 잘못 누르는 일이 없어 확인 창은 없앰
@@ -464,19 +482,31 @@ class MainActivity : AppCompatActivity() {
         render()
     }
 
+    // 교체 완료!: 가운데 버튼을 초록으로 칠했다가 천천히 원래 흰색으로. 끝나면 문구도 원래대로
+    private fun celebrate(ms: Long) {
+        val bg = binding.center.background.mutate() as GradientDrawable  // 테두리는 그대로, 안쪽 색만
+        celebrate = ValueAnimator.ofArgb(getColor(R.color.green), getColor(R.color.white)).apply {
+            interpolator = SpringInterpolator(Spring.MS, Spring.SMOOTH)  // 색이라 안 튕기게. 모양만 쓰고 길이는 남은 시간에 맞춤
+            duration = ms
+            addUpdateListener { bg.setColor(it.animatedValue as Int) }
+            doOnEnd { celebrate = null; render() }
+            start()
+        }
+    }
+
     // 가운데 버튼 자리에서 시작해 제자리로 통통 튀어나옴 (둘레의 프로필)
     private fun popFromCenter(v: View, delay: Long) = with(binding) {
         v.translationX = toCenterX(v); v.translationY = toCenterY(v)
         v.scaleX = 0.3f; v.scaleY = 0.3f; v.alpha = 0f
         v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f)
-            .setStartDelay(delay).setDuration(550).setInterpolator(OvershootInterpolator(2.2f)).start()
+            .setStartDelay(delay).spring(Spring.BOUNCY).start()
     }
 
-    // 반대로: 살짝 밖으로 당겼다가 가운데 버튼으로 빨려 들어가며 사라지고, 끝나면 지움
+    // 반대로: 가운데 버튼으로 빨려 들어가며 사라지고, 끝나면 지움 (투명도가 0 아래로 넘치지 않게 안 튕김)
     private fun popIntoCenter(v: View) {
         v.animate().cancel()
         v.animate().translationX(toCenterX(v)).translationY(toCenterY(v)).scaleX(0.3f).scaleY(0.3f).alpha(0f)
-            .setStartDelay(0).setDuration(450).setInterpolator(AnticipateInterpolator(2f))
+            .setStartDelay(0).spring(Spring.SMOOTH)
             .withEndAction { binding.menu.removeView(v) }.start()
     }
 
@@ -577,7 +607,7 @@ class MainActivity : AppCompatActivity() {
             .setOrdering(TransitionSet.ORDERING_TOGETHER)
             .addTransition(ChangeBounds()).addTransition(Fade())
             .excludeChildren(pickerScroll, true)
-            .setDuration(BOARD_ANIM_MS).setInterpolator(DecelerateInterpolator()))
+            .apply { SpringInterpolator(Spring.MS, Spring.SMOOTH).let { setInterpolator(it).setDuration(it.totalMs) } })
         render()
     }
 

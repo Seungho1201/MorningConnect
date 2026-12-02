@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 하차역 알림 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 실시간 업데이트(Live Update): 같은 칸 인원·자리 알림을 상태 표시줄 칩·잠금 화면·삼성 Now Bar 에 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 곧 내려요: 블루투스(BLE)로 같은 칸 사람 찾기 (앱이 뒤에 있어도) -->
