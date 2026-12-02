@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 상대 자리 카드: 넘겨줄 분이 앉은 칸 (주황, 하차역 마커와 같은 '가야 할 곳' 색) -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <corners android:radius="6dp" />
-    <solid android:color="@color/dest_color" />
-</shape>

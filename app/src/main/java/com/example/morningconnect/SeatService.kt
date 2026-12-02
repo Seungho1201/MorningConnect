@@ -56,7 +56,9 @@ class SeatService : Service() {
         }
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(ONGOING_ID, ongoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                // 위치 권한이 있으면 위치 종류도 함께: 앱이 뒤에 있어도 GPS 로 지나는 역을 알아봄
+                val location = if (StationTracker.allowed(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+                startForeground(ONGOING_ID, ongoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or location)
             } else {
                 startForeground(ONGOING_ID, ongoing())
             }
@@ -77,12 +79,14 @@ class SeatService : Service() {
         net.onSwapped = { from, session, on -> partnerSwapped(this, from, session, on) }
         SeatNetwork.instance = net
         refreshNow()
+        StationTracker.start(this)  // GPS 로 지나는 역 (위치 권한이 있을 때만)
         // 앱이 다시 켜져도, 자리 교체 완료를 눌러 둔 상태면 상대에게 계속 알림
         Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.swapped }?.let { net.swapped(it, done = false) }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        StationTracker.stop()
         ticker.removeCallbacks(refresh)
         unregisterReceiver(bluetoothState)
         (SeatNetwork.instance as? BleSeatNetwork)?.stop()

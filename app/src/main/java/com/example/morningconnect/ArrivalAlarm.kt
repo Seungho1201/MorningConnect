@@ -123,7 +123,7 @@ class ArrivalReceiver : BroadcastReceiver() {
         ArrivalAlarm.notify(context, name, left, store.autoSuggest)
 
         // 뉴스 듣기는 하차역 알림이 오면 멈춤 (말하기 시작하면 이전 문장은 끊김)
-        Speaker.stop(NewsActivity.SPEAK_TAG)
+        Speaker.stop(NewsPage.SPEAK_TAG)
         if (store.voiceGuide && Speaker.headsetConnected(context)) {
             val result = goAsync()
             var finished = false

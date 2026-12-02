@@ -1,32 +1,82 @@
 package com.example.morningconnect
 
+import kotlin.math.asin
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-class Station(val name: String, val roman: String)
+class Station(val name: String, val roman: String, val lat: Double, val lng: Double)
 
 // 예시 노선: 1호선 본선 소요산 ↔ 인천 62개 역 (경원선·서울 지하 구간·경인선). 광명·서동탄·천안 방면 지선은 뺌.
 // 순환선이 아니라 양 끝이 종점: 열차는 종점에서 멈추고, 지나온 역은 하차역이 될 수 없음
 object Line {
     const val NUMBER = 1
+    // 좌표: OpenStreetMap 역 위치 (© OpenStreetMap contributors, ODbL). GPS 로 지나는 역을 알아볼 때 씀
     val stations = listOf(
-        Station("소요산", "Soyosan"), Station("동두천", "Dongducheon"), Station("보산", "Bosan"),
-        Station("동두천중앙", "Dongducheon Jungang"), Station("지행", "Jihaeng"), Station("덕정", "Deokjeong"),
-        Station("덕계", "Deokgye"), Station("양주", "Yangju"), Station("녹양", "Nogyang"), Station("가능", "Ganeung"),
-        Station("의정부", "Uijeongbu"), Station("회룡", "Hoeryong"), Station("망월사", "Mangwolsa"),
-        Station("도봉산", "Dobongsan"), Station("도봉", "Dobong"), Station("방학", "Banghak"), Station("창동", "Chang-dong"),
-        Station("녹천", "Nokcheon"), Station("월계", "Wolgye"), Station("광운대", "Kwangwoon Univ."),
-        Station("석계", "Seokgye"), Station("신이문", "Sinimun"), Station("외대앞", "Hankuk Univ. of Foreign Studies"),
-        Station("회기", "Hoegi"), Station("청량리", "Cheongnyangni"), Station("제기동", "Jegi-dong"),
-        Station("신설동", "Sinseol-dong"), Station("동묘앞", "Dongmyo"), Station("동대문", "Dongdaemun"),
-        Station("종로5가", "Jongno 5(o)-ga"), Station("종로3가", "Jongno 3(sam)-ga"), Station("종각", "Jonggak"),
-        Station("시청", "City Hall"), Station("서울역", "Seoul Station"), Station("남영", "Namyeong"),
-        Station("용산", "Yongsan"), Station("노량진", "Noryangjin"), Station("대방", "Daebang"), Station("신길", "Singil"),
-        Station("영등포", "Yeongdeungpo"), Station("신도림", "Sindorim"), Station("구로", "Guro"), Station("구일", "Guil"),
-        Station("개봉", "Gaebong"), Station("오류동", "Oryu-dong"), Station("온수", "Onsu"), Station("역곡", "Yeokgok"),
-        Station("소사", "Sosa"), Station("부천", "Bucheon"), Station("중동", "Jung-dong"), Station("송내", "Songnae"),
-        Station("부개", "Bugae"), Station("부평", "Bupyeong"), Station("백운", "Baegun"), Station("동암", "Dongam"),
-        Station("간석", "Ganseok"), Station("주안", "Juan"), Station("도화", "Dohwa"), Station("제물포", "Jemulpo"),
-        Station("도원", "Dowon"), Station("동인천", "Dongincheon"), Station("인천", "Incheon"),
+        Station("소요산", "Soyosan", 37.948001, 127.060818),
+        Station("동두천", "Dongducheon", 37.927826, 127.054782),
+        Station("보산", "Bosan", 37.914153, 127.057251),
+        Station("동두천중앙", "Dongducheon Jungang", 37.901809, 127.056541),
+        Station("지행", "Jihaeng", 37.892269, 127.055806),
+        Station("덕정", "Deokjeong", 37.843445, 127.061549),
+        Station("덕계", "Deokgye", 37.818636, 127.056651),
+        Station("양주", "Yangju", 37.774200, 127.044756),
+        Station("녹양", "Nogyang", 37.759442, 127.042336),
+        Station("가능", "Ganeung", 37.748321, 127.044363),
+        Station("의정부", "Uijeongbu", 37.737704, 127.046050),
+        Station("회룡", "Hoeryong", 37.724410, 127.047350),
+        Station("망월사", "Mangwolsa", 37.710253, 127.047397),
+        Station("도봉산", "Dobongsan", 37.689836, 127.046078),
+        Station("도봉", "Dobong", 37.679208, 127.045547),
+        Station("방학", "Banghak", 37.667690, 127.044303),
+        Station("창동", "Chang-dong", 37.652598, 127.047978),
+        Station("녹천", "Nokcheon", 37.644627, 127.051398),
+        Station("월계", "Wolgye", 37.633063, 127.058865),
+        Station("광운대", "Kwangwoon Univ.", 37.623699, 127.061819),
+        Station("석계", "Seokgye", 37.614808, 127.065839),
+        Station("신이문", "Sinimun", 37.601638, 127.067290),
+        Station("외대앞", "Hankuk Univ. of Foreign Studies", 37.596306, 127.063743),
+        Station("회기", "Hoegi", 37.589497, 127.057624),
+        Station("청량리", "Cheongnyangni", 37.580596, 127.048257),
+        Station("제기동", "Jegi-dong", 37.578378, 127.034467),
+        Station("신설동", "Sinseol-dong", 37.576054, 127.024666),
+        Station("동묘앞", "Dongmyo", 37.573508, 127.017434),
+        Station("동대문", "Dongdaemun", 37.571862, 127.011489),
+        Station("종로5가", "Jongno 5(o)-ga", 37.570987, 127.002022),
+        Station("종로3가", "Jongno 3(sam)-ga", 37.570440, 126.992324),
+        Station("종각", "Jonggak", 37.570175, 126.983183),
+        Station("시청", "City Hall", 37.565477, 126.977138),
+        Station("서울역", "Seoul Station", 37.556072, 126.972360),
+        Station("남영", "Namyeong", 37.540538, 126.971321),
+        Station("용산", "Yongsan", 37.529953, 126.964827),
+        Station("노량진", "Noryangjin", 37.514238, 126.942040),
+        Station("대방", "Daebang", 37.513358, 126.926478),
+        Station("신길", "Singil", 37.516649, 126.918744),
+        Station("영등포", "Yeongdeungpo", 37.515363, 126.906935),
+        Station("신도림", "Sindorim", 37.509133, 126.891665),
+        Station("구로", "Guro", 37.503447, 126.882509),
+        Station("구일", "Guil", 37.496207, 126.869706),
+        Station("개봉", "Gaebong", 37.494593, 126.858754),
+        Station("오류동", "Oryu-dong", 37.494347, 126.844537),
+        Station("온수", "Onsu", 37.492299, 126.823534),
+        Station("역곡", "Yeokgok", 37.485219, 126.811811),
+        Station("소사", "Sosa", 37.482766, 126.795590),
+        Station("부천", "Bucheon", 37.484110, 126.782735),
+        Station("중동", "Jung-dong", 37.486778, 126.763967),
+        Station("송내", "Songnae", 37.487704, 126.752885),
+        Station("부개", "Bugae", 37.488491, 126.740606),
+        Station("부평", "Bupyeong", 37.489454, 126.724559),
+        Station("백운", "Baegun", 37.483123, 126.707111),
+        Station("동암", "Dongam", 37.471046, 126.702877),
+        Station("간석", "Ganseok", 37.464734, 126.693531),
+        Station("주안", "Juan", 37.465081, 126.680631),
+        Station("도화", "Dohwa", 37.466124, 126.668264),
+        Station("제물포", "Jemulpo", 37.466815, 126.656985),
+        Station("도원", "Dowon", 37.468826, 126.642401),
+        Station("동인천", "Dongincheon", 37.475129, 126.633057),
+        Station("인천", "Incheon", 37.476569, 126.617366),
     )
     val size get() = stations.size
 
@@ -36,6 +86,19 @@ object Line {
     fun dirName(dir: Int) = "${stations[if (dir == FORWARD) size - 1 else 0].name} 방면"
 
     fun at(index: Int) = stations[index.coerceIn(0, size - 1)]
+
+    // 위치에서 가장 가까운 역 (번호, 거리 m)
+    fun nearest(lat: Double, lng: Double): Pair<Int, Double> =
+        stations.indices.map { it to distanceM(lat, lng, stations[it].lat, stations[it].lng) }.minBy { it.second }
+
+    // 두 위경도 사이 거리 (m, 하버사인)
+    fun distanceM(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
+        return 2 * r * asin(sqrt(h))
+    }
 
     // from 에서 dir 방향으로 몇 정거장 가야 to 인지 (0 = 같은 역, 음수 = 이미 지나온 역)
     fun stopsBetween(from: Int, to: Int, dir: Int) = (to - from) * dir

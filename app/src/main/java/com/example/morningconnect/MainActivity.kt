@@ -6,6 +6,9 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -20,7 +23,11 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.FragmentContainerView
+import androidx.lifecycle.Lifecycle
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -34,11 +41,22 @@ import com.example.morningconnect.databinding.ActivityMainBinding
 import com.example.morningconnect.databinding.ItemOfferBinding
 import com.example.morningconnect.databinding.ItemRouteBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.abs
+import kotlin.math.exp
 
 // 홈 (고정 화면): 노선 카드 아래가 연결 전에는 '곧 내려요' + 역명판, 연결 후에는 기능별 패널(H안) + 자리 교체 완료 버튼
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), PageHost {
     companion object {
         const val EXTRA_SEND_DOWN = "sendDown"
+        private const val NEWS = 0
+        private const val HOME = 1
+        private const val LOOK = 2
+        private const val PAGE_MS = 417L        // 옆 화면 넘기기 스프링 (노선 카드 펼치기와 같은 빠르기)
+        private const val SWIPE_FLING_DP = 500  // 이 속도(dp/초) 넘게 튕기면 3분의 1 안 밀었어도 넘어감
+        private const val STRETCH_MAX = 0.08f   // 끝 화면에서 더 밀 때 가장 많이 늘어나는 비율
+        private const val BREATH_MIN = 0.85f    // 버튼 뒤 빛이 숨 쉬며 가장 작아질 때 (가장 클 때가 원래 크기)
+        private const val BREATH_MS = 2200L     // 들이쉬기(또는 내쉬기) 한 번
+        private const val ASK_SEAT_ON_LAUNCH = false  // 처음 화면에서 착석 여부(앉아/서 있어요) 묻기: 일단 꺼 둠. true 로 바꾸면 다시 물음
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
@@ -58,7 +76,11 @@ class MainActivity : AppCompatActivity() {
         // 1단계 지난 역 줄 숨김(-43) · 2단계 지금 역·하차역 줄 54→47(-14) · 3단계 다음 역 1개만(-43)
         private val COMPACT_SAVE_DP = intArrayOf(43, 14, 43)
         private const val COMPACT_ROW_DP = 47
-        private const val PICKER_MAX_DP = 420   // 펼쳤을 때 목록 높이 (넘치면 스크롤)
+        private const val PICKER_MAX_DP = 420   // 펼칠 때 아래 버튼들이 내려가는 만큼의 목록 높이 (목록은 내려간 버튼 바로 위까지 더 늘어남)
+        private const val BOARD_MS = 417L       // 노선 카드 펼치기·접기 스프링: 기본(Spring.MS 500)보다 20% 빠르게 (500 / 1.2)
+        private const val ABOVE_CENTER_DP = 12  // 펼친 카드 아래 끝 ↔ 내려간 '곧 내려요' 버튼 사이
+        private const val LIST_SCALE = 0.85f    // 펼친 목록 길이: 내려간 버튼 바로 위까지의 85% (버튼 자리는 그대로)
+        private const val CENTER_SHOWN = 0.65f  // 펼쳤을 때 '곧 내려요' 버튼이 화면 아래에 걸쳐 보이는 비율 (제목까지 보이게)
         const val PRESSED = 0.9f     // 누르는 동안 가운데 버튼 크기 (지금 크기 대비)
         const val HOLD_MS = 3_000L    // 연결 완료를 이만큼 누르면 해제
         private const val HOLD_DELAY_MS = 150L  // 이보다 짧게 누르는 건 그냥 클릭
@@ -110,6 +132,11 @@ class MainActivity : AppCompatActivity() {
     private val blePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (SeatService.missingPermissions(this).isEmpty()) startBle() else toast("블루투스 권한이 있어야 같은 칸 사람을 찾을 수 있어요")
     }
+    // GPS 로 지나는 역 알아보기: 위치 권한 (없어도 앱은 그대로, 열차 위치는 시간 계산으로)
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (StationTracker.allowed(this)) { StationTracker.start(this); SeatService.start(this) }  // 서비스도 위치 종류로 다시
+    }
+    private var askedLocation = false
     private val enableBt = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (SeatService.start(this)) render()
     }
@@ -117,15 +144,34 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
-        setScreen(binding.root)
+        // 뉴스 · 홈 · 오늘의 룩을 옆으로 나란히 (손가락을 따라 밀려 넘어감, placePages)
+        pages = listOf(FragmentContainerView(this).apply { id = R.id.pageNews }, binding.root,
+            FragmentContainerView(this).apply { id = R.id.pageLook })
+        val strip = FrameLayout(this).apply { pages.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) } }
+        setScreen(strip, binding.root)
+        if (savedInstanceState == null) supportFragmentManager.beginTransaction()
+            .add(R.id.pageNews, NewsPage()).add(R.id.pageLook, LookPage()).commitNow()
+        page = savedInstanceState?.getInt("page", HOME) ?: HOME
+        strip.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (pageAnim == null && !paging) placePages() }
+        onBackPressedDispatcher.addCallback(this, pageBack)
+        pageChanged()
+        // 가운데 버튼 뒤 빛: 숨 쉬듯 천천히 줄었다 늘어남 (가장 클 때가 원래 크기). 양 끝에서 부드럽게 멈췄다 돌아서게 사인 곡선
+        breath = ObjectAnimator.ofPropertyValuesHolder(binding.halo,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, BREATH_MIN),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, BREATH_MIN),
+        ).apply {
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            duration = BREATH_MS; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+            start()
+        }
 
         with(binding) {
             pickerScroll.setOnScrollChangeListener { _: View, _: Int, _: Int, _: Int, _: Int -> placeTrain() }
             center.scaleX = CENTER_BIG; center.scaleY = CENTER_BIG  // 168dp 원을 190dp 로
             center.setOnClickListener { if (held) held = false else onSendDown() }
             holdToDisconnect()
-            look.setOnClickListener { open<LookActivity>() }
-            myLook.setOnClickListener { open<LookActivity>() }
+            look.setOnClickListener { goTo(LOOK) }
+            myLook.setOnClickListener { goTo(LOOK) }
             partnerLook.setOnClickListener { showPartnerLook() }
             swap.setOnClickListener {
                 if (flipping) return@setOnClickListener
@@ -135,8 +181,8 @@ class MainActivity : AppCompatActivity() {
                 if (h.swapped && FakeCar.isFake(h)) FakeCar.partnerScansLater(this@MainActivity)  // 시뮬레이션 상대도 곧 누름
                 flipSwap(done = h.swapped)
             }
-            news.setOnClickListener { open<NewsActivity>() }
-            navNews.setOnClickListener { open<NewsActivity>() }
+            news.setOnClickListener { goTo(NEWS) }
+            navNews.setOnClickListener { goTo(NEWS) }
             talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
             game.setOnClickListener { nearbyOnly("미니게임", "게임할") { open<GameActivity>() } }
             my.setOnClickListener { open<MyActivity>() }
@@ -152,14 +198,20 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
         if (savedInstanceState == null) fromNotification(intent)
         // 앱에 들어오면 먼저 지금 앉아 있는지 물어봄 (알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음)
-        if (savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED)
+        if (ASK_SEAT_ON_LAUNCH && savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED)
             binding.root.post { if (!isFinishing) askSeat { render() } }
     }
 
     // 하차 알림의 '같은 칸에 알리기'
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (page != HOME) goTo(HOME)  // 알림·다른 화면에서 홈으로 오면 옆 화면에 있었어도 홈으로
         fromNotification(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("page", page)
     }
 
     // 알림에서 온 요청: 하차 알림의 '같은 칸에 알리기', 실시간 알림의 '바로 연결'(링 위 프로필을 누른 것과 같음)
@@ -195,7 +247,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        breath.resume()
         SeatService.start(this)  // 알림에서 껐어도 앱을 다시 열면 켬 (권한·블루투스가 준비된 경우만)
+        StationTracker.start(this)  // 화면이 보이는 동안 GPS 로 지나는 역 (서비스가 없어도)
         SeatService.onOfferInApp = { render() }  // 홈이 떠 있으면 알림 대신 링 위에 바로 띄움
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = { render() }  // 취소되면 바로 사라지게
         SendDown.onMatched = { render() }
@@ -208,7 +262,127 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    // 하차역 목록이 펼쳐져 있을 때 카드 밖을 누르면 접기만 함 (그 손가락은 아래 버튼 등에 전달하지 않음)
+    // 하차역 목록이 펼쳐져 있을 때 카드 밖을 누르면 접기만 함 (그 손가락은 아래 버튼 등에 전달하지 않음).
+    // 연결 전엔 홈을 옆으로 밀면 아래 메뉴 화면으로: 오른쪽으로 밀면 왼쪽 메뉴(뉴스), 왼쪽으로 밀면 오른쪽 메뉴(오늘의 룩)
+    private var outsideTouch = false
+    private val swipe = SideDrag(this, onDrag = ::dragPages, onRelease = ::releasePages)
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val at = IntArray(2).also(binding.board::getLocationOnScreen)
+            outsideTouch = choosing && (ev.rawX < at[0] || ev.rawX > at[0] + binding.board.width ||
+                ev.rawY < at[1] || ev.rawY > at[1] + binding.board.height)
+            if (outsideTouch) showChooser(false)
+        }
+        if (outsideTouch) return true
+        return swipe.handle(ev, enabled = page != HOME || (!choosing && menusShown != true)) { super.dispatchTouchEvent(it) } ||
+            super.dispatchTouchEvent(ev)
+    }
+
+    // ---------- 옆 화면 (뉴스 ← 홈 → 오늘의 룩) ----------
+    // 화면 i 의 위치 = (i - page) × 폭 + shift. 미는 동안 shift 가 손가락을 그대로 따라가고, 놓으면 스프링으로 제자리(0)
+    private lateinit var pages: List<View>
+    private var page = HOME
+    private var shift = 0f
+    private var dragFrom = 0f
+    private var paging = false
+    private var pageAnim: ValueAnimator? = null
+    private lateinit var breath: ObjectAnimator
+    internal val currentPage get() = page
+
+    private fun placePages() {
+        val w = pages[HOME].width.toFloat().takeIf { it > 0 } ?: return
+        pages.forEachIndexed { i, v ->
+            v.translationX = (i - page) * w + shift
+            v.isInvisible = abs(v.translationX) >= w  // 화면 밖은 그리지 않음
+        }
+    }
+
+    private fun dragPages(dx: Float) {
+        if (!paging) { paging = true; pageAnim?.cancel(); pages.forEach { it.animate().cancel() }; dragFrom = shift }
+        val w = pages[HOME].width.toFloat()
+        // 바로 옆 화면까지만 (뉴스에서 더 왼쪽, 오늘의 룩에서 더 오른쪽은 없음). 끝 화면에서 더 밀면 늘이기 효과
+        val raw = dragFrom + dx
+        shift = raw.coerceIn(if (page == LOOK) 0f else -w, if (page == NEWS) 0f else w)
+        stretch(if (page == HOME) 0f else raw - shift)
+        placePages()
+    }
+
+    // 끝 화면에서 더 밀면: 화면이 미는 쪽으로 늘어남 (안드로이드 늘이기 효과처럼, 많이 밀수록 덜 늘어남). 놓으면 스프링으로 돌아옴
+    private fun stretch(over: Float) {
+        val v = pages[page]
+        val w = v.width.toFloat().takeIf { it > 0 } ?: return
+        v.pivotX = if (over > 0) 0f else w
+        v.scaleX = 1f + STRETCH_MAX * (1f - exp(-abs(over) / w * 3f))
+    }
+
+    // 놓을 때: 3분의 1 넘게 밀었거나 그쪽으로 튕겼으면 옆 화면으로, 아니면 제자리로
+    private fun releasePages(velocityX: Float) {
+        paging = false
+        pages[page].takeIf { it.scaleX != 1f }?.animate()?.scaleX(1f)?.spring(Spring.BOUNCY, PAGE_MS)?.start()
+        val w = pages[HOME].width.toFloat()
+        val fling = SWIPE_FLING_DP.dp
+        val target = when {
+            shift < -w / 3 || (shift < 0 && velocityX < -fling) -> page + 1
+            shift > w / 3 || (shift > 0 && velocityX > fling) -> page - 1
+            else -> page
+        }.coerceIn(NEWS, LOOK)
+        goTo(target, velocityX)
+    }
+
+    private fun goTo(target: Int, velocityX: Float = 0f) {
+        val w = pages[HOME].width.toFloat()
+        shift += (target - page) * w  // 보이는 자리는 그대로, 기준만 새 화면으로
+        val from = page
+        page = target
+        pageAnim?.cancel()
+        pageChanged()
+        val start = shift
+        if (start == 0f || w == 0f) { shift = 0f; placePages(); pageSettled(from); return }
+        // 손을 뗀 속도를 이어받음 (애플 initialSpringVelocity: 남은 거리 기준 초당 비율)
+        val v = (-velocityX / start).coerceIn(-30f, 30f)
+        pageAnim = ValueAnimator.ofFloat(start, 0f).spring(Spring.SMOOTH, PAGE_MS, v).apply {
+            addUpdateListener { shift = it.animatedValue as Float; placePages() }
+            doOnEnd { if (pageAnim === it) { pageAnim = null; pageSettled(from) } }
+            start()
+        }
+    }
+
+    // 보이는 화면만 '켜짐'(RESUMED: 뉴스 시간 갱신 등), 뒤로 가기는 옆 화면에서 홈으로, 화면 읽기는 보이는 화면만
+    private fun pageChanged() {
+        pageBack.isEnabled = page != HOME
+        pages.forEachIndexed { i, v ->
+            v.importantForAccessibility = if (i == page) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val fm = supportFragmentManager
+        val news = fm.findFragmentById(R.id.pageNews) ?: return
+        val look = fm.findFragmentById(R.id.pageLook) ?: return
+        fm.beginTransaction()
+            .setMaxLifecycle(news, if (page == NEWS) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
+            .setMaxLifecycle(look, if (page == LOOK) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
+            .commitAllowingStateLoss()
+    }
+
+    // 다 넘어간 뒤: 오늘의 룩에서 고치던 걸 두고 나왔으면 저장할지 물음 (계속 고르기면 다시 오늘의 룩으로)
+    private fun pageSettled(from: Int) {
+        if (page == HOME) render()
+        if (from == LOOK && page != LOOK) lookPage()?.leave(stay = { goTo(LOOK) }) { render() }
+    }
+
+    private fun lookPage() = supportFragmentManager.findFragmentById(R.id.pageLook) as? LookPage
+
+    private val pageBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val look = lookPage()
+            if (page == LOOK && look != null) look.leave { goTo(HOME) } else goTo(HOME)
+        }
+    }
+
+    override fun closePage() = goTo(HOME)
+
     override fun onPause() {
+        breath.pause()  // 안 보이는 동안 숨쉬기 멈춤
+        if (!SeatService.running) StationTracker.stop()  // 서비스가 돌면 서비스가 계속 받음
         stopHold()
         SeatService.onOfferInApp = null
         (SeatNetwork.instance as? BleSeatNetwork)?.onOfferGone = null
@@ -382,7 +556,7 @@ class MainActivity : AppCompatActivity() {
         if (!show && !first) afterSwap()
     }
 
-    // 자리 교체가 막 끝났으면: 받은 사람은 앉은 위치를 고르게 착석 시트를 엶 ('앉아 있어요'가 골라진 채), 넘겨준 사람은 인사
+    // 자리 교체가 막 끝났으면: 넘겨준 사람·받은 사람에게 한 줄 인사
     private fun afterSwap() {
         val role = SwapDone.last ?: return
         SwapDone.last = null
@@ -390,17 +564,14 @@ class MainActivity : AppCompatActivity() {
         val s = com.example.morningconnect.databinding.SheetSwapDoneBinding.inflate(layoutInflater)
         s.doneIcon.setImageResource(if (giver) R.drawable.ic_check else R.drawable.ic_seat)
         s.doneTitle.text = if (giver) "자리를 잘 넘겨줬어요" else "자리에 앉았어요"
-        s.doneDesc.text = if (giver) "자리를 넘겨줬어요. 조심히 내리세요." else "앉은 곳을 골라 두면 내릴 때 넘겨주기 쉬워요."
-        s.doneOk.text = if (giver) "확인" else "앉은 곳 고르기"
+        s.doneDesc.text = if (giver) "자리를 넘겨줬어요. 조심히 내리세요." else "편하게 앉아 가세요."
+        s.doneOk.text = "확인"
         val d = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
             setContentView(s.root)
             behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
             behavior.skipCollapsed = true
         }
-        s.doneOk.setOnClickListener {
-            d.dismiss()
-            if (!giver) askSeat { render() }  // 받은 사람: 앉은 곳 고르기
-        }
+        s.doneOk.setOnClickListener { d.dismiss() }
         binding.root.post { if (!isFinishing) d.show() }
     }
 
@@ -656,17 +827,45 @@ class MainActivity : AppCompatActivity() {
     private fun showChooser(show: Boolean) = with(binding) {
         if (choosing == show) return@with
         choosing = show
+        fold?.end()
+        if (!show) foldShot()
         pickerScroll.scrollTo(0, 0)
+        // 버튼 틀은 접힌 카드 아래 자리에 고정 (줄어들지 않게). 아래 버튼들은 카드가 늘어난 만큼 통째로 내려감 (sizeScroll). 카드는 한 겹 위로
+        menuBox.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            if (show && board.isLaidOut) { topToBottom = R.id.line; topMargin = board.bottom - line.bottom + 8.dp }
+            else { topToBottom = R.id.board; topMargin = 8.dp }
+        }
+        board.animate().translationZ(if (show) 6f * resources.displayMetrics.density else 0f).spring(Spring.BOUNCY, BOARD_MS)
         animateBoard()
         render()
     }
 
-    // 카드·아래 버튼은 같이 늘고 줄며, 목록 안 줄들은 제자리 (카드가 늘어나며 아래 역이 드러남)
+    // 접을 때: 펼친 목록을 그림으로 떠서 목록 위에 덮어 두면, 카드가 줄며 아래 끝이 위로 올라오는 대로 가려짐.
+    // 다 접혀 갈 때 그림이 흐려지며 접힌 줄(지금 역 · 다음 역 · 하차역)이 드러남
+    private var fold: ValueAnimator? = null
+    private fun foldShot() = with(binding) {
+        val w = pickerScroll.width; val h = pickerScroll.height
+        if (w == 0 || h == 0) return@with
+        val shot = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(shot).apply { drawColor(getColor(R.color.white)); translate(0f, -pickerScroll.scrollY.toFloat()); pickerScroll.draw(this) }
+        val d = BitmapDrawable(resources, shot).apply { setBounds(0, 0, w, h) }
+        pickerScroll.overlay.add(d)
+        fold = ValueAnimator.ofInt(255, 0).apply {
+            startDelay = SpringInterpolator(BOARD_MS, Spring.BOUNCY).totalMs / 2
+            duration = 180
+            addUpdateListener { d.alpha = it.animatedValue as Int }
+            doOnEnd { pickerScroll.overlay.remove(d); fold = null }
+            start()
+        }
+    }
+
+    // 카드는 늘고 줄며(펼치면 버튼 위로 덮음), 목록 안 줄들은 제자리 (카드가 늘어나며 아래 역이 드러남)
     private fun animateBoard() = TransitionManager.beginDelayedTransition(binding.content, TransitionSet()
         .setOrdering(TransitionSet.ORDERING_TOGETHER)
         .addTransition(ChangeBounds()).addTransition(Fade())
         .excludeChildren(binding.pickerScroll, true)
-        .apply { SpringInterpolator(Spring.MS, Spring.SMOOTH).let { setInterpolator(it).setDuration(it.totalMs) } })
+        // 튕김 있는 스프링: 펼칠 땐 조금 더 내려갔다, 접을 땐 조금 더 줄었다 제자리로
+        .apply { SpringInterpolator(BOARD_MS, Spring.BOUNCY).let { setInterpolator(it).setDuration(it.totalMs) } })
 
     private enum class Row { PAST, NOW, NEXT, DEST, SET }
 
@@ -829,12 +1028,33 @@ class MainActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, weight, false)
         else if (weight >= 700) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
 
-    // 접었을 땐 줄 전체 높이, 펼쳤을 땐 최대 PICKER_MAX_DP (넘치면 스크롤)
+    // 접었을 땐 줄 전체 높이. 펼치면 아래 버튼들이 (최대 PICKER_MAX_DP 로 늘어난 만큼) 내려가고, 목록은 내려간 버튼 바로 위까지 (넘치면 스크롤)
+    private var foldedHeight = 0
     private fun sizeScroll() = with(binding) {
         val w = (pickerScroll.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - 40.dp))
         picker.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val h = picker.measuredHeight
-        pickerScroll.updateLayoutParams { height = if (choosing) minOf(h, PICKER_MAX_DP.dp) else h }
+        val pads = board.paddingTop + board.paddingBottom
+        // 화면 아래 끝에서 멈춤 (작은 화면)
+        val room = if (content.height > board.top) content.height - board.top - pads - 16.dp else Int.MAX_VALUE
+        val grown = if (choosing) minOf(h, PICKER_MAX_DP.dp, room) else h.also { foldedHeight = it }
+        // '곧 내려요' 버튼 위 끝 (지금 내려가 있는 거리는 빼고, 화면 기준)
+        val centerTop = if (!choosing || !center.isLaidOut) null else {
+            val c = IntArray(2).also(center::getLocationOnScreen)
+            val top = IntArray(2).also(content::getLocationOnScreen)
+            c[1] - top[1] - menuBox.translationY.toInt()
+        }
+        // 아래 '곧 내려요'·표지판이 내려가는 거리: 버튼이 화면 아래에 CENTER_SHOWN 만큼만 걸치게 (나머지는 화면 밖).
+        // 연결 중엔 표지판이 이미 화면 밖이라 그대로 (showMenus)
+        val drop = if (!choosing) 0 else maxOf(grown - foldedHeight, centerTop?.let {
+            content.height - it - (center.height * center.scaleY * menu.scaleY * CENTER_SHOWN).toInt()
+        } ?: 0)
+        // 펼친 목록은 내려간 '곧 내려요' 바로 위까지의 LIST_SCALE 만큼
+        val height = if (centerTop == null) grown
+            else minOf(h, room, ((centerTop + drop - board.top - pads - ABOVE_CENTER_DP.dp) * LIST_SCALE).toInt())
+        pickerScroll.updateLayoutParams { this.height = height }
+        listOfNotNull(menuBox, signboard.takeIf { menusShown != true })
+            .forEach { it.animate().translationY(drop.toFloat()).spring(Spring.BOUNCY, BOARD_MS) }
     }
 
     // 내 위치 점: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지 (목록을 스크롤하면 같이 움직임).
@@ -931,9 +1151,14 @@ class MainActivity : AppCompatActivity() {
     private fun startBle() {
         val missing = SeatService.missingPermissions(this)
         when {
-            missing.isNotEmpty() -> blePermission.launch((missing + SeatService.permissions).distinct().toTypedArray())
+            missing.isNotEmpty() -> blePermission.launch((missing + SeatService.permissions + StationTracker.PERMISSIONS).distinct().toTypedArray())
             !SeatService.bluetoothOn(this) -> enableBt.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            else -> { SeatService.start(this); render() }
+            else -> {
+                SeatService.start(this)
+                render()
+                // 블루투스 준비가 끝났는데 위치 권한만 없으면 한 번 물어봄 (GPS 로 지나는 역·방향 맞추기)
+                if (!StationTracker.allowed(this) && !askedLocation) { askedLocation = true; locationPermission.launch(StationTracker.PERMISSIONS) }
+            }
         }
     }
 

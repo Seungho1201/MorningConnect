@@ -23,13 +23,22 @@ import java.util.Locale
 
 // 화면을 띄우고, 상태바·내비게이션바·키보드에 가리지 않게 content 에 여백을 줌
 fun AppCompatActivity.setScreen(root: View, content: View = root, dark: Boolean = false) {
+    edgeToEdge(dark)
+    setContentView(root)
+    content.padForBars()
+}
+
+fun AppCompatActivity.edgeToEdge(dark: Boolean = false) {
     val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
     enableEdgeToEdge(style, style)
-    setContentView(root)
-    val base = intArrayOf(content.paddingLeft, content.paddingTop, content.paddingRight, content.paddingBottom)
-    ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+}
+
+// 원래 여백 + 상태바·내비게이션바·키보드 높이
+fun View.padForBars() {
+    val base = intArrayOf(paddingLeft, paddingTop, paddingRight, paddingBottom)
+    ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-        content.setPadding(base[0] + bars.left, base[1] + bars.top, base[2] + bars.right, base[3] + bars.bottom)
+        v.setPadding(base[0] + bars.left, base[1] + bars.top, base[2] + bars.right, base[3] + bars.bottom)
         insets
     }
 }

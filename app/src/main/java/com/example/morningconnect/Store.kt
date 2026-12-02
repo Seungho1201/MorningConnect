@@ -104,6 +104,14 @@ class Store private constructor(private val prefs: SharedPreferences) {
             putInt("dir", value.dir)
         }
 
+    // ---------- GPS 로 지나온 역 (최근 3개, 역 번호 → 지난 시각) ----------
+    var passed: List<Pair<Int, Long>>
+        get() {
+            val arr = JSONArray(prefs.getString("passed", "[]"))
+            return (0 until arr.length()).map { arr.getJSONArray(it).let { p -> p.getInt(0) to p.getLong(1) } }
+        }
+        set(value) = prefs.edit { putString("passed", JSONArray(value.map { JSONArray().put(it.first).put(it.second) }).toString()) }
+
     // ---------- 착석 여부 · 칸 안 대략 위치 ----------
     var seat: SeatSpot?
         get() = SeatSpot.fromJson(prefs.getString("seat", null)?.let(::JSONObject))

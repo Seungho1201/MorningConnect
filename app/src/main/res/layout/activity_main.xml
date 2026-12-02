@@ -7,8 +7,10 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/home_bg"
-    android:clipChildren="false">
-    <!-- clipChildren=false (여기·menu): 하단 버튼 ↔ 링 메뉴가 서로의 자리까지 날아갈 때 틀 밖에서도 보이게 -->
+    android:clipChildren="false"
+    android:clipToPadding="false">
+    <!-- clipChildren=false (여기·menu): 하단 버튼 ↔ 링 메뉴가 서로의 자리까지 날아갈 때 틀 밖에서도 보이게.
+         clipToPadding=false: 하차역 목록을 펼쳐 '곧 내려요'가 내려갈 때 내비게이션바 뒤 화면 끝까지 보이게 -->
 
         <!-- 왼쪽 위 메뉴: 마이 페이지 (포인트 · 신뢰도 · 기프티콘 …). 지금은 임시로 숨김 (MainActivity) -->
         <ImageButton

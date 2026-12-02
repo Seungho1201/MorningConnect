@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 칸 그림 의자 구간 글자: 고르면 흰색 -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@color/white" android:state_selected="true" />
-    <item android:color="@color/text_sub2" />
-</selector>

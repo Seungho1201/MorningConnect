@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 홈 옆 화면 자리 (뉴스 = 왼쪽, 오늘의 룩 = 오른쪽). 따로 띄울 때도 같은 자리 이름 -->
+    <item name="pageNews" type="id" />
+    <item name="pageLook" type="id" />
+</resources>

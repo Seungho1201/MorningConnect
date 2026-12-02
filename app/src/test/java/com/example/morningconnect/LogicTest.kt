@@ -187,4 +187,31 @@ class LogicTest {
         assertEquals("상대 바로 옆 · 약 1m", matched.text)
         assertTrue(offer.text.startsWith("대방에서"))
     }
+
+    @Test
+    fun gps_passedStationsSetPositionThenDirection() {
+        val store = context.store
+        val now = System.currentTimeMillis()
+        val chang = Line.indexOf("창동"); val nok = Line.indexOf("녹천")
+        val c = Line.at(chang); val n = Line.at(nok)
+        store.clock = TrainClock(Line.indexOf("서울역"), now, Line.BACKWARD)  // 방향을 반대로 알고 있음
+        StationTracker.onFix(context, 37.30, 127.30, now)  // 역에서 먼 곳은 무시
+        assertTrue(store.passed.isEmpty())
+        // 첫 역: 위치만 그 역으로 (방향은 그대로)
+        StationTracker.onFix(context, c.lat, c.lng, now)
+        assertEquals(chang, store.clock.current(now))
+        assertEquals(Line.BACKWARD, store.clock.dir)
+        // 두 번째 역(녹천, 노선도에서 인천 쪽): 인천 방면으로 정해짐. 역 중심에서 100m 쯤 벗어나도 그 역
+        StationTracker.onFix(context, n.lat + 0.001, n.lng, now + 120_000)
+        assertEquals(Line.FORWARD, store.clock.dir)
+        assertEquals(nok, store.clock.current(now + 120_000))
+        // 다시 창동 쪽으로: 소요산 방면. 지난 역은 최근 3개
+        StationTracker.onFix(context, c.lat, c.lng, now + 240_000)
+        assertEquals(Line.BACKWARD, store.clock.dir)
+        assertEquals(listOf(chang, nok, chang), store.passed.map { it.first })
+        // 15분 넘게 지난 역은 버림 (어제 탄 역과 섞이지 않게)
+        StationTracker.onFix(context, n.lat, n.lng, now + 240_000 + 16 * 60_000)
+        assertEquals(listOf(nok), store.passed.map { it.first })
+        assertEquals(chang, Line.nearest(c.lat, c.lng).first)
+    }
 }

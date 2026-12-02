@@ -143,6 +143,85 @@ class FlowTest {
     }
 
     @Test
+    fun home_tapOutsideOpenList_foldsOnly() {
+        // 펼친 하차역 목록 밖(아래 '곧 내려요' 자리)을 누르면 목록만 접히고, 그 누름은 버튼에 가지 않음
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            fun rows() = (0 until picker.childCount).map(picker::getChildAt)
+            rows().first { it.contentDescription?.startsWith("내릴 역") == true }.performClick()
+            idle(1)
+            assertTrue(rows().any { it.contentDescription?.endsWith("하차역으로 정하기") == true })
+            val center = a.findViewById<android.view.View>(R.id.center)
+            val at = IntArray(2).also(center::getLocationOnScreen)
+            val x = at[0] + center.width / 2f; val y = at[1] + center.height * 0.9f  // 카드에 안 덮인 버튼 아래쪽
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val ev = android.view.MotionEvent.obtain(0, 0, action, x, y, 0)
+                a.dispatchTouchEvent(ev); ev.recycle()
+            }
+            idle(1)
+            assertTrue(rows().none { it.contentDescription?.endsWith("하차역으로 정하기") == true })
+            assertEquals(sadang, store.destination!!.station)
+            assertTrue(!SendDown.waiting)  // '곧 내려요'가 눌리지 않음
+        }
+    }
+
+    @Test
+    fun home_swipeSideways_movesBetweenPages() {
+        // 뉴스(0) ← 홈(1) → 오늘의 룩(2): 미는 동안 화면이 손가락을 따라가고, 3분의 1 넘게 밀고 놓으면 옆 화면으로
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            val home = a.findViewById<android.view.View>(R.id.content)
+            fun swipe(part: Float, release: Boolean = true) = swipe(a, a.window.decorView.width * part, release)
+            swipe(0.3f, release = false)
+            assertTrue(home.translationX > 0f)  // 놓기 전에도 따라 움직임
+            touch(a, android.view.MotionEvent.ACTION_UP, a.window.decorView.width * 0.8f)
+            idle(1)
+            assertEquals(0, a.currentPage)
+            val news = a.findViewById<android.view.View>(R.id.pageNews)
+            swipe(0.45f, release = false)
+            assertTrue(news.scaleX > 1f)  // 뉴스보다 왼쪽 화면은 없어서 대신 늘어남
+            assertEquals(0f, news.translationX, 0.5f)
+            touch(a, android.view.MotionEvent.ACTION_UP, a.window.decorView.width * 0.95f)
+            idle(1)
+            assertEquals(1f, news.scaleX, 0.001f)  // 놓으면 돌아옴
+            assertEquals(0, a.currentPage)
+            swipe(-0.45f); idle(1)
+            assertEquals(1, a.currentPage)
+            assertEquals(0f, home.translationX, 0.5f)
+            swipe(-0.45f); idle(1)
+            assertEquals(2, a.currentPage)
+            swipe(0.1f); idle(1)
+            assertEquals(2, a.currentPage)  // 조금만 밀면 제자리
+            swipe(0.45f); idle(1)
+            assertEquals(1, a.currentPage)
+            assertNull(shadowOf(a).nextStartedActivity)  // 새 화면을 띄우지 않고 옆으로 넘김
+        }
+    }
+
+    @Test
+    fun lookActivity_backWithoutChanges_closes() {
+        // 홈 밖에서 따로 띄운 오늘의 룩: 안 바꿨으면 뒤로 가기로 바로 닫힘
+        ActivityScenario.launch(LookActivity::class.java).onActivity { a ->
+            a.onBackPressedDispatcher.onBackPressed()
+            assertTrue(a.isFinishing)
+        }
+    }
+
+    private var touchTime = 0L
+    private fun touch(a: android.app.Activity, action: Int, x: Float) {
+        touchTime += 16
+        val ev = android.view.MotionEvent.obtain(0, touchTime, action, x, 300f, 0)
+        a.dispatchTouchEvent(ev); ev.recycle()
+    }
+
+    // 화면 가운데에서 옆으로 밂 (누름 → 움직임 몇 번 → 뗌)
+    private fun swipe(a: android.app.Activity, dx: Float, release: Boolean = true) {
+        val x = a.window.decorView.width / 2f
+        touch(a, android.view.MotionEvent.ACTION_DOWN, x)
+        for (k in 1..6) touch(a, android.view.MotionEvent.ACTION_MOVE, x + dx * k / 6)
+        if (release) touch(a, android.view.MotionEvent.ACTION_UP, x + dx)
+    }
+
+    @Test
     fun home_hiddenStops_noFoldButton() {
         // 서울역 → 대방 4정거장: 다음 두 역 뒤 중간 역은 펼치기 버튼 없이 점선으로만 (펼쳐 보려면 하차역 줄을 누름)
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
@@ -160,7 +239,8 @@ class FlowTest {
             assertTrue(a.findViewById<android.view.View>(R.id.look).isShown)  // 연결 전에도 하단에
             assertTrue(a.findViewById<android.view.View>(R.id.navNews).isShown)
             a.findViewById<android.view.View>(R.id.look).performClick()
-            assertEquals(LookActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            idle(1)
+            assertEquals(2, a.currentPage)  // 오른쪽 옆 화면(오늘의 룩)으로 넘어감
         }
         val partner = Look.DEFAULT.with("상의", Item(3, "코트"))
         store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; this.partner = Peer(partner, 1, 1) }.toJson()
@@ -310,7 +390,8 @@ class FlowTest {
 
             // 돌린 뒤에도 버튼을 누르면 해당 화면으로
             a.findViewById<android.view.View>(R.id.news).performClick()
-            assertEquals(NewsActivity::class.java.name, shadowOf(a).nextStartedActivity.component!!.className)
+            idle(1)
+            assertEquals(0, a.currentPage)  // 왼쪽 옆 화면(뉴스)으로 넘어감
         }
     }
 
