@@ -502,6 +502,7 @@ class MainActivity : AppCompatActivity(), PageHost {
     private fun showMenus(show: Boolean) = with(binding) {
         if (menusShown == show) return@with
         val first = menusShown == null
+        if (show) showChooser(false)  // 펼쳐 둔 채 연결되면 접음
         menusShown = show
         val items = ringItems()
         val pairs = navPairs()
@@ -820,6 +821,8 @@ class MainActivity : AppCompatActivity(), PageHost {
     // 하차역 고르기 (원래 방식): 노선 카드를 펼쳐 지금 역부터 종점까지 보여 주고, 누른 역을 하차역으로. 다시 접으면 원래 카드
     private fun showChooser(show: Boolean) = with(binding) {
         if (choosing == show) return@with
+        // 연결 중에는 하차역 목록을 펼치지 않음 (자리를 주고받는 중엔 하차역을 바꾸지 않게)
+        if (show && menusShown == true) return@with toast("연결 중에는 하차역을 바꿀 수 없어요")
         choosing = show
         fold?.end()
         if (!show) foldShot()

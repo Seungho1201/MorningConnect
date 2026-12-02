@@ -126,6 +126,20 @@ class FlowTest {
     }
 
     @Test
+    fun home_connected_destRowDoesNotOpenList() {
+        // 연결 중에는 하차역 줄을 눌러도 목록이 펼쳐지지 않음
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1) }.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            idle(1)
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            fun rows() = (0 until picker.childCount).map(picker::getChildAt)
+            rows().first { it.contentDescription?.startsWith("내릴 역") == true }.performClick()
+            idle(1)
+            assertTrue(rows().none { it.contentDescription?.endsWith("하차역으로 정하기") == true })
+        }
+    }
+
+    @Test
     fun home_destRow_reopensPickerInCard() {
         // 하차역(대방)이 있을 때 노선 끝의 내릴 역 줄을 누르면 카드를 펼쳐 다른 역으로 바꿀 수 있고, '접기'로 그대로 닫음
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
