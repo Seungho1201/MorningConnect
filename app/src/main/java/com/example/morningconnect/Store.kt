@@ -104,6 +104,11 @@ class Store private constructor(private val prefs: SharedPreferences) {
             putInt("dir", value.dir)
         }
 
+    // ---------- 착석 여부 · 칸 안 대략 위치 ----------
+    var seat: SeatSpot?
+        get() = SeatSpot.fromJson(prefs.getString("seat", null)?.let(::JSONObject))
+        set(value) = prefs.edit { putString("seat", value?.toJson()?.toString()) }
+
     // ---------- 하차역 ----------
     var destination: Destination?
         get() {

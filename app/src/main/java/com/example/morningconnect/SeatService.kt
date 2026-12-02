@@ -214,7 +214,7 @@ object SendDown {
         val d = store.destination ?: return
         val h = Handoff.create(Role.GIVER, d.station)
         store.handoff = h.toJson()
-        pending = SeatNetwork.instance.broadcast(h) { peer ->
+        val onAccepted = { peer: Peer ->
             // 가장 먼저 '갈게요'를 누른 사람과 연결
             pending = null
             h.partner = peer
@@ -222,6 +222,8 @@ object SendDown {
             store.handoff = h.toJson()
             onMatched?.invoke() ?: SeatService.notifyMatched(app)
         }
+        // 같은 칸에 실제 사람이 없으면 (디버그 빌드) 가짜 승객이 '갈게요'
+        pending = if (FakeCar.active(app)) FakeCar.broadcast(onAccepted) else SeatNetwork.instance.broadcast(h, onAccepted)
     }
 
     // 아직 아무도 수락하지 않았으니 신뢰도 영향 없음
@@ -259,5 +261,28 @@ fun partnerSwapped(context: Context, from: Int, session: String) {
 
 private fun finishSwap(context: Context, h: Handoff) {
     SeatNetwork.instance.swapped(h, done = true)
+    // 자리 교체가 끝나면 착석 여부도 바뀜: 받은 사람은 이제 앉아 있음(위치는 아직 모름), 넘겨준 사람은 곧 내림(다음에 탈 때 다시 물음)
+    context.store.seat = if (h.role == Role.RECEIVER) SeatSpot(seated = true, side = SeatSpot.UNKNOWN, block = SeatSpot.UNKNOWN) else null
+    context.store.keepPromise(gave = h.role == Role.GIVER)  // 약속 이행 기록 (신뢰도)
+    SwapDone.last = h.role
     context.store.handoff = null
+}
+
+// ── 자리 교체 완료: QR ──
+// 넘겨주는 사람이 QR(연결 번호 + 연결할 때 나눠 가진 비밀값)을 보여 주고, 받는 사람이 찍으면 두 폰 모두 끝남
+
+fun swapQrText(h: Handoff) = "morningconnect:swap:${h.id}:${h.secret}"
+
+// 찍은 QR이 지금 연결의 것인지 (다른 연결·다른 QR이면 false)
+fun swapQrMatches(h: Handoff, text: String?) = text == swapQrText(h)
+
+// 받는 사람: QR을 찍으면 상대가 보여 준 것으로 보고 바로 끝냄 (상대 폰에는 완료가 블루투스로 전해짐)
+fun completeByQr(context: Context, h: Handoff) {
+    h.partnerSwapped = true
+    pressSwap(context, h)
+}
+
+// 방금 끝난 자리 교체에서 내 역할 (홈이 한 번 읽고 지움: 받은 사람은 앉은 위치를 묻고, 넘겨준 사람은 인사)
+object SwapDone {
+    var last: Role? = null
 }

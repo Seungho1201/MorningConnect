@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 상대 룩 · 오픈톡 · 미니게임 타일 (누르면 물결) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#1A0052A4">
+    <item>
+        <shape>
+            <corners android:radius="12dp" />
+            <solid android:color="@color/home_bg" />
+        </shape>
+    </item>
+</ripple>

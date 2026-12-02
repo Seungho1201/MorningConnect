@@ -5,6 +5,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/home_bg"
     android:orientation="vertical">
 
     <include
@@ -27,6 +28,7 @@
     <!-- 역 이름 검색 -->
     <LinearLayout
         style="@style/Card"
+        android:background="@drawable/card_route"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginStart="20dp"
@@ -62,6 +64,7 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/list"
         style="@style/Card"
+        android:background="@drawable/card_route"
         android:layout_width="match_parent"
         android:layout_height="300dp"
         android:layout_marginStart="20dp"
@@ -75,6 +78,7 @@
     <!-- 알림 설정 -->
     <LinearLayout
         style="@style/Card"
+        android:background="@drawable/card_route"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:id="@+id/settings"
@@ -96,7 +100,7 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="12dp"
-            android:background="@drawable/seg_bg"
+            android:background="@drawable/seg_bg_line"
             android:padding="4dp">
 
             <TextView
@@ -153,6 +157,7 @@
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/voice"
+                style="@style/ToggleLine"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:contentDescription="음성 안내" />
@@ -186,6 +191,7 @@
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/auto"
+                style="@style/ToggleLine"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:contentDescription="곧 내려요 자동 제안" />
@@ -197,9 +203,9 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/set"
-        style="@style/Btn"
+        style="@style/BtnLine"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="56dp"
         android:layout_marginStart="20dp"
         android:layout_marginTop="16dp"
         android:layout_marginEnd="20dp"

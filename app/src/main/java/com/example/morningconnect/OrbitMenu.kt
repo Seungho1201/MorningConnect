@@ -13,13 +13,12 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * 원형 메뉴: 바깥 버튼들을 원을 따라 손가락으로 돌릴 수 있다.
- * 놓으면 관성으로 조금 더 돌다가 가장 가까운 자리(72° 간격)에 멈춘다. 버튼 누르기는 그대로 동작.
+ * 연결 전 '곧 내려요' 둘레: 자리를 넘기려는 같은 칸 사람의 프로필을 원 위에 띄운다 (가운데 버튼 [R.id.center] 기준).
+ * 손가락으로 원을 따라 돌릴 수 있고, 놓으면 관성으로 조금 더 돌다가 가장 가까운 자리(60° 간격)에 멈춘다.
  */
 class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayout(context, attrs) {
-    private class Slot(val item: View, val baseAngle: Float)
-
-    private val slots = mutableListOf<Slot>()
+    private val slotCount = 6                 // 원 위 자리 수 (프로필은 최대 이만큼)
+    private val radius = 156.dp               // 가운데 버튼 중심에서 프로필 중심까지
 
     // 전체 회전 각도 (시계 방향, 도)
     var offset = 0f
@@ -34,36 +33,21 @@ class OrbitMenu(context: Context, attrs: AttributeSet? = null) : ConstraintLayou
     private var dragging = false
     private var anim: ValueAnimator? = null
 
-    // 링 위 바깥 버튼 사이(반 칸 어긋난 자리)에 띄우는 뷰 (자리를 넘기려는 사람). 메뉴를 돌리면 같이 돎.
+    // 원 위에 띄우는 뷰 (자리를 넘기려는 사람). 메뉴를 돌리면 같이 돎.
     // 목록에서 빠진 뷰는 부르는 쪽이 지움 (사라지는 애니메이션이 끝난 뒤)
     private var badges: List<View> = emptyList()
 
     fun setBadges(views: List<View>) {
-        badges = views.take(slots.size)
-        val ref = slots.first().item.layoutParams as LayoutParams
+        badges = views.take(slotCount)
         badges.filter { it.parent == null }.forEach { v ->
-            addView(v, (v.layoutParams as LayoutParams).apply { circleConstraint = ref.circleConstraint; circleRadius = ref.circleRadius })
+            addView(v, (v.layoutParams as LayoutParams).apply { circleConstraint = R.id.center; circleRadius = radius })
         }
         apply()
     }
 
-    // 버튼(아이콘+이름이 든 원)을 원 위에 고르게 배치 (첫 번째가 맨 위)
-    fun setItems(items: List<View>) {
-        slots.clear()
-        val step = 360f / items.size
-        items.forEachIndexed { i, v -> slots += Slot(v, i * step) }
-        apply()
-    }
-
-    private val step get() = if (slots.isEmpty()) 72f else 360f / slots.size
+    private val step get() = 360f / slotCount
 
     private fun apply() {
-        slots.forEach { s ->
-            val angle = Math.floorMod((s.baseAngle + offset).roundToInt(), 360).toFloat()
-            val lp = s.item.layoutParams as LayoutParams
-            lp.circleAngle = angle
-            s.item.layoutParams = lp
-        }
         badges.forEachIndexed { i, v ->
             val lp = v.layoutParams as LayoutParams
             lp.circleAngle = Math.floorMod((step / 2 + i * step + offset).roundToInt(), 360).toFloat()

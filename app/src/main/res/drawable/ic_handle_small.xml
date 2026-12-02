@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 서 있음 · 자리 찾는 중: 지하철 손잡이 (봉 + 끈 + 네모 고리) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M3,3h18M10.5,3v8M13.5,3v8M9.5,11h5a2,2 0,0 1,2 2v5a2,2 0,0 1,-2 2h-5a2,2 0,0 1,-2 -2v-5a2,2 0,0 1,2 -2z"
+        android:strokeWidth="2" android:strokeColor="@color/ink"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

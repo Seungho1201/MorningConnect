@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 주 버튼: 자리 교체 완료 (누른 뒤 상대를 기다리는 동안은 흐리게) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33FFFFFF">
+    <item>
+        <selector>
+            <item android:state_enabled="false">
+                <shape><corners android:radius="16dp" /><solid android:color="#8099B9DB" /></shape>
+            </item>
+            <item>
+                <shape><corners android:radius="16dp" /><solid android:color="@color/line_color" /></shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

@@ -29,7 +29,23 @@
     <color name="mint">#8FD39A</color>
     <color name="nearby">#3478F6</color>
     <!-- 홈 (새 디자인): 밝은 바탕 · 검은 테두리·아이콘 · 얇은 카드 테두리 -->
-    <color name="home_bg">#F4F8FA</color>
+    <color name="home_bg">#F3F6FA</color>
     <color name="line_color">#0052A4</color>  <!-- 지금 노선 색 (1호선 남색): 노선 선·역 점·배지·버튼 뒤 빛 -->
-    <color name="home_line">#E3E8EB</color>
+    <color name="line_soft">#EEF4FB</color>  <!-- 연한 노선색: 고른 줄 배경 · 칩 -->
+    <color name="home_line">#E3E8EF</color>  <!-- 카드 테두리·구분선 -->
+    <!-- 노선 카드: 하차역 (노선별로 바꿀 수 있게 line_color 와 함께 여기서만 정함) -->
+    <color name="dest_color">#E8590C</color>     <!-- 하차역 마커 -->
+    <color name="dest_bg">#FFF4EC</color>        <!-- 하차역 줄 배경 -->
+    <color name="dest_tag_bg">#FDE2CF</color>    <!-- '내릴 역' 태그 배경 -->
+    <color name="dest_text">#9A3412</color>      <!-- 태그 글자 · 남은 정거장 -->
+    <color name="text_main">#141414</color>
+    <color name="text_sub">#6B7280</color>
+    <!-- 하단 역명판 -->
+    <color name="sign_border">#D5DCE6</color>
+    <color name="sign_en">#4B5563</color>
+    <!-- 연결 후 화면 -->
+    <color name="text_sub2">#4B5563</color>   <!-- 섹션 제목 · 보조 설명 -->
+    <color name="ok">#22C55E</color>          <!-- 연결 상태 점 -->
+    <color name="ok_ring">#4022C55E</color>   <!-- 상태 점 바깥 링 (ok 25%) -->
+    <color name="status_sub">#D1D5DB</color>  <!-- 상태 바 오른쪽 거리 문구 -->
 </resources>
