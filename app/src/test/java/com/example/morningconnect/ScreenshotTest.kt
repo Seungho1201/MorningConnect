@@ -59,12 +59,16 @@ class ScreenshotTest {
     @Test fun look() = shot<LookActivity>("07_look")
 
     @Test fun news() {
-        context.getSharedPreferences("news", Context.MODE_PRIVATE).edit().putString(
-            "주요",
-            org.json.JSONArray().apply {
-                (1..5).forEach { put(org.json.JSONObject().put("t", "헤드라인 제목 $it — 출근길 지하철 2호선 소식이 두 줄까지 들어갑니다").put("s", "언론사").put("l", "https://example.com").put("d", System.currentTimeMillis() - it * 600_000L)) }
-            }.toString()
-        ).commit()
+        // 관심 분야는 미리 골라 둠 (안 그러면 처음 들어올 때 고르기 시트가 뜸)
+        fun sample(n: Int, what: String) = org.json.JSONArray().apply {
+            (1..n).forEach { put(org.json.JSONObject().put("t", "$what 제목 $it — 출근길 지하철 2호선 소식이 두 줄까지 들어갑니다").put("s", "언론사").put("l", "https://example.com").put("d", System.currentTimeMillis() - it * 600_000L)) }
+        }.toString()
+        context.getSharedPreferences("news", Context.MODE_PRIVATE).edit()
+            .putString("picks", "경제,IT")
+            .putString("주요", sample(5, "헤드라인"))
+            .putString("경제", sample(10, "경제"))
+            .putString("IT", sample(4, "IT"))
+            .commit()
         shot<NewsActivity>("10_news")
     }
 
