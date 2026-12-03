@@ -130,7 +130,11 @@ class MainActivity : AppCompatActivity(), PageHost {
     // 같은 칸 찾기: 권한 → 블루투스 켜기 → 서비스 시작
     private val blePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (SeatService.missingPermissions(this).isEmpty()) startBle() else toast("블루투스 권한이 있어야 같은 칸 사람을 찾을 수 있어요")
+        runAfterPermissions()
     }
+    // 권한 묻기가 끝나면 할 일 (앱 시작 때 좌석 고르기). 한 번만
+    private var afterPermissions: (() -> Unit)? = null
+    private fun runAfterPermissions() { val f = afterPermissions; afterPermissions = null; f?.invoke() }
     // GPS 로 지나는 역 알아보기: 위치 권한 (없어도 앱은 그대로, 열차 위치는 시간 계산으로)
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (StationTracker.allowed(this)) { StationTracker.start(this); SeatService.start(this) }  // 서비스도 위치 종류로 다시
@@ -198,11 +202,14 @@ class MainActivity : AppCompatActivity(), PageHost {
         }
         // '서 있어요'는 이제 고르지 않음: 예전에 저장된 서 있음은 지움 (자리는 내 자리 화면에서 고르면 앉아 있음)
         if (store.seat?.seated == false) store.seat = null
-        if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
+        val asking = savedInstanceState == null && SeatService.hasBle(this) && startBle(onLaunch = true)
         if (savedInstanceState == null) fromNotification(intent)
         // 앱에 들어오면 지금 앉은 좌석부터 고르게 (꼭 골라야 닫힘). 알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음
-        if (ASK_SEAT_ON_LAUNCH && savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED)
-            binding.root.post { if (!isFinishing && store.handoff == null) askSeatSpot(required = true) { render() } }
+        // 권한을 묻는 중이면 권한부터 끝내고 (설명 '나중에' 또는 시스템 권한 창 닫힘) 그다음에 좌석
+        if (ASK_SEAT_ON_LAUNCH && savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED) {
+            val askSeat = { if (!isFinishing && store.handoff == null) askSeatSpot(required = true) { render() } }
+            if (asking) afterPermissions = askSeat else binding.root.post(askSeat)
+        }
     }
 
     // 하차 알림의 '같은 칸에 알리기'
@@ -1160,10 +1167,20 @@ class MainActivity : AppCompatActivity(), PageHost {
             .show()
     }
 
-    private fun startBle() {
+    // onLaunch: 앱을 켤 때 자동으로 부른 것. 권한 설명은 처음 한 번만 띄우고, 그 뒤엔 기능을 쓰려 할 때만
+    // 권한 설명 시트를 띄웠으면 true (끝나면 runAfterPermissions)
+    private fun startBle(onLaunch: Boolean = false): Boolean {
         val missing = SeatService.missingPermissions(this)
         when {
-            missing.isNotEmpty() -> blePermission.launch((missing + SeatService.permissions + StationTracker.PERMISSIONS).distinct().toTypedArray())
+            missing.isNotEmpty() -> {
+                if (onLaunch && store.permissionsExplained) return false
+                store.permissionsExplained = true
+                // 왜 받는지 먼저 보여주고, '확인'을 눌러야 시스템 권한 창
+                explainPermissions(onSkip = ::runAfterPermissions) {
+                    blePermission.launch((missing + SeatService.permissions + StationTracker.PERMISSIONS).distinct().toTypedArray())
+                }
+                return true
+            }
             !SeatService.bluetoothOn(this) -> enableBt.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             else -> {
                 SeatService.start(this)
@@ -1172,6 +1189,7 @@ class MainActivity : AppCompatActivity(), PageHost {
                 if (!StationTracker.allowed(this) && !askedLocation) { askedLocation = true; locationPermission.launch(StationTracker.PERMISSIONS) }
             }
         }
+        return false
     }
 
     // 블루투스를 못 쓰는 동안: 켜기, 또는 같은 칸 사람이 보낸 것처럼 체험

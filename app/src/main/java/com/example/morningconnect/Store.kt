@@ -26,6 +26,11 @@ class Store private constructor(private val prefs: SharedPreferences) {
         }
     }
 
+    // 권한 설명 시트를 앱 시작 때 한 번 보여줬는지 (다음부터는 기능을 쓸 때만 다시 보여줌)
+    var permissionsExplained: Boolean
+        get() = prefs.getBoolean("permissionsExplained", false)
+        set(value) = prefs.edit { putBoolean("permissionsExplained", value) }
+
     // ---------- 포인트 ----------
     val points get() = prefs.getInt("points", 0)
 
