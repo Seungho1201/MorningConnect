@@ -5,6 +5,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/home_bg"
     android:orientation="vertical">
 
     <include
@@ -24,6 +25,7 @@
 
             <FrameLayout
                 style="@style/Card"
+                android:background="@drawable/card_route"
                 android:layout_width="match_parent"
                 android:layout_height="290dp"
                 android:layout_marginStart="20dp"
@@ -46,7 +48,7 @@
                     android:paddingStart="16dp"
                     android:paddingEnd="16dp"
                     android:paddingBottom="14dp"
-                    android:textColor="@color/sub"
+                    android:textColor="@color/text_sub2"
                     android:textSize="14sp"
                     tools:text="검정 패딩 · 청바지 · 흰 운동화" />
             </FrameLayout>
@@ -69,6 +71,7 @@
 
             <LinearLayout
                 style="@style/Card"
+                android:background="@drawable/card_route"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
@@ -115,9 +118,9 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/save"
-        style="@style/Btn"
+        style="@style/BtnLine"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="56dp"
         android:layout_marginStart="20dp"
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="16dp"

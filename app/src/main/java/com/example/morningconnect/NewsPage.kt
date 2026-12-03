@@ -36,9 +36,9 @@ class NewsPage : Fragment(R.layout.activity_news) {
 
         binding.header.set("헤드라인 뉴스", "") { requireActivity().onBackPressedDispatcher.onBackPressed() }
         binding.header.right.apply {
-            setBackgroundResource(R.drawable.pill)
+            setBackgroundResource(R.drawable.pill_line_soft)
             setPadding(12.dp, 8.dp, 12.dp, 8.dp)
-            setTextColor(ctx.getColor(R.color.green_text))
+            setTextColor(ctx.getColor(R.color.line_color))
             setTypeface(null, android.graphics.Typeface.BOLD)
             maxLines = 1
             textSize = 13f
@@ -55,7 +55,7 @@ class NewsPage : Fragment(R.layout.activity_news) {
                 setOnClickListener { if (category != cat) { category = cat; load() } }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 44.dp).apply { marginEnd = 8.dp })
         }
-        binding.refresh.setColorSchemeColors(ctx.getColor(R.color.green_dark))
+        binding.refresh.setColorSchemeColors(ctx.getColor(R.color.line_color))
         binding.refresh.setOnRefreshListener { load(force = true) }
         binding.listen.setOnClickListener { toggleListen() }
         binding.top.clipToOutline = true
@@ -90,12 +90,12 @@ class NewsPage : Fragment(R.layout.activity_news) {
     }
 
     private fun showCached() {
-        binding.tabs.children.forEach { (it as TextView).pillOn(it.text == category) }
+        binding.tabs.children.forEach { (it as TextView).linePill(it.text == category) }
         show(repo.cached(category))
     }
 
     private fun load(force: Boolean = false) {
-        if (force) binding.tabs.children.forEach { (it as TextView).pillOn(it.text == category) } else showCached()
+        if (force) binding.tabs.children.forEach { (it as TextView).linePill(it.text == category) } else showCached()
         job?.cancel()
         binding.refresh.isRefreshing = true
         val cat = category
@@ -126,7 +126,7 @@ class NewsPage : Fragment(R.layout.activity_news) {
         binding.top.setOnClickListener { openArticle(first) }
 
         list.drop(1).take(9).forEachIndexed { i, h ->
-            if (i > 0) binding.list.addView(View(ctx).apply { setBackgroundColor(ctx.getColor(R.color.divider)) },
+            if (i > 0) binding.list.addView(View(ctx).apply { setBackgroundColor(ctx.getColor(R.color.home_line)) },
                 LinearLayout.LayoutParams(-1, 1.dp))
             binding.list.addView(row(i + 2, h))
         }
@@ -137,12 +137,12 @@ class NewsPage : Fragment(R.layout.activity_news) {
     private fun row(rank: Int, h: Headline) = LinearLayout(ctx).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, 16.dp, 0, 16.dp)
-        background = ctx.getDrawable(android.R.drawable.list_selector_background)
+        background = ctx.getDrawable(R.drawable.ripple_row)
         contentDescription = "${rank}위, ${h.title}, ${meta(h)}"
         setOnClickListener { openArticle(h) }
         addView(TextView(context).apply {
             text = rank.toString(); textSize = 22f; setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ctx.getColor(R.color.green_dark))
+            setTextColor(ctx.getColor(R.color.line_color))
         }, LinearLayout.LayoutParams(40.dp, -2))
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -155,8 +155,8 @@ class NewsPage : Fragment(R.layout.activity_news) {
             gravity = Gravity.CENTER
             textSize = 15f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(ctx.getColor(R.color.sub))
-            background = ctx.getDrawable(R.drawable.box_photo)
+            setTextColor(ctx.getColor(R.color.line_color))
+            background = ctx.getDrawable(R.drawable.box_photo_line)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(56.dp, 56.dp).apply { marginStart = 12.dp })
     }
