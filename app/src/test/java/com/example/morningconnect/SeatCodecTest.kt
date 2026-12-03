@@ -18,6 +18,25 @@ class SeatCodecTest {
     }
 
     @Test
+    fun offer_carriesSeatAndTags() {
+        // 내 자리: 좌석 번호 + 한 줄 룩 태그가 레거시 광고 한 개에 들어감
+        val seat = SeatLocation(Side.RIGHT, 2)
+        val tags = setOf(LookTag.BACKPACK, LookTag.UMBRELLA)
+        val m = roundTrip(SeatMsg.Offer(3, 4, 5, peer, seat.code, LookTag.toBits(tags))) as SeatMsg.Offer
+        assertEquals(seat, SeatLocation.fromCode(m.seat))
+        assertEquals(tags, LookTag.fromBits(m.tags))
+        // 색상 띠도 같이 (신발은 안 고름)
+        val strip = ColorStripLook(0, 6, null)
+        val withStrip = roundTrip(SeatMsg.Offer(3, 4, 5, peer, seat.code, 0, strip.pack())) as SeatMsg.Offer
+        assertEquals(strip, ColorStripLook.unpack(withStrip.strip))
+        assertEquals(seat, SeatLocation.fromCode(withStrip.seat))
+        // 자리를 안 골랐으면 모름(-1)
+        val bare = roundTrip(SeatMsg.Offer(3, 4, 5, peer)) as SeatMsg.Offer
+        assertEquals(-1, bare.seat)
+        assertEquals(-1, bare.strip)
+    }
+
+    @Test
     fun offer_roundTrips() {
         val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line.size - 1, peer)) as SeatMsg.Offer
         assertEquals(-5, m.from)
@@ -106,9 +125,9 @@ class SeatCodecTest {
     fun garbage_isIgnored() {
         assertNull(SeatCodec.decode(byteArrayOf()))
         assertNull(SeatCodec.decode(byteArrayOf('X'.code.toByte(), 'Y'.code.toByte(), 0, 0, 0, 0, 1)))
-        // 잘린 Offer
+        // 잘린 Offer (뒤의 좌석·태그·색상 띠 4바이트는 없어도 되는 값이라 그 앞 인상착의까지 자름)
         val offer = SeatCodec.encode(SeatMsg.Offer(1, 2, 4, peer))
-        assertNull(SeatCodec.decode(offer.copyOf(offer.size - 3)))
+        assertNull(SeatCodec.decode(offer.copyOf(offer.size - 7)))
         // 범위를 벗어난 역 번호
         assertNull(SeatCodec.decode(offer.copyOf().also { it[11] = 99 }))
         // 모르는 종류

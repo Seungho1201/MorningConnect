@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오늘의 룩: 캐릭터 + 분류 탭 + 색상 + 종류 -->
+<!-- 오늘의 룩: 아바타(상의·하의·신발·가방·모자 색만) + 부위 탭 + 12색 팔레트 + 저장. 같은 칸 사람만 봄 (좌석은 홈의 내 좌석) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
@@ -23,95 +23,86 @@
             android:orientation="vertical"
             android:paddingBottom="16dp">
 
-            <FrameLayout
-                style="@style/Card"
-                android:background="@drawable/card_route"
+            <!-- 아바타 미리보기 (고른 색으로 기본 모양) + 오른쪽 부위 줄 (누르면 그 부위로) -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="290dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
                 android:layout_marginTop="8dp"
-                android:layout_marginEnd="20dp">
+                android:layout_marginEnd="20dp"
+                android:background="@drawable/card_route"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-                <com.example.morningconnect.CharacterView
-                    android:id="@+id/character"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="48dp" />
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
 
+                    <com.example.morningconnect.CharacterView
+                        android:id="@+id/character"
+                        android:layout_width="0dp"
+                        android:layout_height="240dp"
+                        android:layout_weight="1"
+                        android:importantForAccessibility="no" />
+
+                    <LinearLayout
+                        android:id="@+id/parts"
+                        android:layout_width="132dp"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+                <!-- 색 이름 요약 (항상 글자로도) -->
                 <TextView
                     android:id="@+id/summary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="bottom"
-                    android:importantForAccessibility="no"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="14dp"
-                    android:textColor="@color/text_sub2"
-                    android:textSize="14sp"
-                    tools:text="검정 패딩 · 청바지 · 흰 운동화" />
-            </FrameLayout>
+                    android:layout_marginTop="14dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:textColor="@color/text_main"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    tools:text="검정 · 청 · 흰색" />
+            </LinearLayout>
 
-            <HorizontalScrollView
+            <!-- 부위 탭: 상의 / 하의 / 신발 / 가방 / 모자 -->
+            <LinearLayout
+                android:id="@+id/tabs"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:clipToPadding="false"
                 android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:scrollbars="none">
+                android:paddingEnd="20dp" />
 
-                <LinearLayout
-                    android:id="@+id/tabs"
-                    android:orientation="horizontal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" />
-            </HorizontalScrollView>
-
+            <!-- 색 고르기 (고르면 다음 부위로, 같은 색을 다시 누르면 해제) -->
             <LinearLayout
-                style="@style/Card"
-                android:background="@drawable/card_route"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:layout_marginEnd="20dp"
+                android:background="@drawable/card_route"
                 android:orientation="vertical"
                 android:padding="16dp">
 
                 <TextView
                     android:id="@+id/colorLabel"
-                    style="@style/Black"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:textColor="@color/text_main"
                     android:textSize="16sp"
-                    tools:text="상의 색상" />
+                    android:textStyle="bold"
+                    tools:text="상의 색" />
 
                 <GridLayout
                     android:id="@+id/swatches"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:columnCount="6"
-                    android:useDefaultMargins="false" />
-
-                <TextView
-                    style="@style/Black"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="종류"
-                    android:textSize="16sp" />
-
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/kinds"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    app:chipSpacingHorizontal="8dp"
-                    app:singleSelection="true"
-                    xmlns:app="http://schemas.android.com/apk/res-auto" />
+                    android:columnCount="6" />
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

@@ -38,8 +38,12 @@ sealed class SeatMsg {
     // 평소: 나 여기 있어요 + 룩 (오픈톡 참여자 이름용)
     class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
 
-    // spot: 넘겨주는 사람이 앉은 대략 위치 (SeatSpot.code, 모르면 -1). 예전 버전 광고에는 없음
-    class Offer(override val from: Int, val session: Int, val dest: Int, val giver: Peer, val spot: Int = -1) : SeatMsg()
+    // seat: 넘겨주는 사람의 내 자리 좌석 (SeatLocation.code, 모르면 -1), tags: 소품 태그 (LookTag 비트, 지금은 0),
+    // strip: 오늘의 룩 색상 띠 (ColorStripLook.pack, 모르면 -1). 예전 버전 광고에는 셋 다 없음
+    class Offer(
+        override val from: Int, val session: Int, val dest: Int, val giver: Peer,
+        val seat: Int = -1, val tags: Int = 0, val strip: Int = -1,
+    ) : SeatMsg()
 
     class Accept(override val from: Int, val session: Int, val receiver: Peer) : SeatMsg()
 
@@ -103,7 +107,10 @@ object SeatCodec {
                 b.put(OFFER).putInt(m.from).putInt(m.session)
                 b.put(m.dest.toByte())
                 putPeer(b, m.giver)
-                b.put(m.spot.toByte())  // 모르면 0xFF
+                b.put(m.seat.toByte()).put(m.tags.toByte())  // 좌석 모르면 0xFF
+                // 오늘의 룩 색 3바이트: 상의 · 하의 · 신발 · 가방 · 모자 4비트씩 (15 = 안 고름). 모르면 0xFFFFFF
+                val strip = if (m.strip < 0) 0xFFFFFF else m.strip
+                repeat(ColorStripLook.PACK_BYTES) { k -> b.put(((strip shr (8 * k)) and 0xFF).toByte()) }
             }
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
@@ -150,8 +157,13 @@ object SeatCodec {
                     val dest = b.get().toInt()
                     require(dest in 0 until Line.size)
                     val giver = getPeer(b, from)
-                    val spot = if (b.hasRemaining()) (b.get().toInt() and 0xFF).let { if (it == 0xFF) -1 else it } else -1
-                    SeatMsg.Offer(from, session, dest, giver, spot)
+                    val seat = if (b.hasRemaining()) (b.get().toInt() and 0xFF).let { if (SeatLocation.fromCode(it) == null) -1 else it } else -1
+                    val tags = if (b.hasRemaining()) b.get().toInt() and 0xFF else 0
+                    val strip = if (b.remaining() >= ColorStripLook.PACK_BYTES)
+                        (0 until ColorStripLook.PACK_BYTES).fold(0) { acc, k -> acc or ((b.get().toInt() and 0xFF) shl (8 * k)) }
+                            .let { if (it == 0xFFFFFF) -1 else it }
+                    else -1
+                    SeatMsg.Offer(from, session, dest, giver, seat, tags, strip)
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
@@ -394,7 +406,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     private fun maybeOffer(o: SeatMsg.Offer) {
         if (o.session in taken || !offered.add(o.session)) return
-        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver).apply { partnerSpot = o.spot }
+        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
+            .apply { partnerSeat = o.seat; partnerTags = o.tags; partnerStrip = o.strip }
         offers[o.from] = h
         onOffer?.invoke(h)
     }
@@ -412,7 +425,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     private fun myPeer(): Peer {
         val s = context.store
-        return Peer(s.look, s.promisesKept, s.promisesTotal, me)
+        return Peer(s.colorLook.toAvatarLook(), s.promisesKept, s.promisesTotal, me)
     }
 
     private fun presence() = SeatMsg.Presence(me, myPeer(), context.store.clock)
@@ -438,7 +451,10 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     override fun broadcast(handoff: Handoff, onAccepted: (Peer) -> Unit): SeatNetwork.Cancel {
         val session = SeatCodec.session(handoff)
         advertise(
-            SeatMsg.Offer(me, session, handoff.destStation, myPeer(), context.store.seat?.code ?: -1)
+            context.store.todaySeat.let { mine ->
+                val strip = context.store.colorLook.takeIf { !it.isEmpty }?.pack() ?: -1
+                SeatMsg.Offer(me, session, handoff.destStation, myPeer(), mine?.location?.code ?: -1, mine?.look?.tags?.let(LookTag::toBits) ?: 0, strip)
+            }
         )
         lateinit var stop: SeatNetwork.Cancel
         stop = listen { m ->

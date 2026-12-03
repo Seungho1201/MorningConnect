@@ -35,20 +35,17 @@ class CharacterView(context: Context, attrs: AttributeSet? = null) : View(contex
         val top = look["상의"]; val bottom = look["하의"]; val shoes = look["신발"]
         val bag = look["가방"]; val hat = look["모자"]
 
-        fun rect(l: Float, t: Float, r: Float, b: Float, color: Int, radii: FloatArray, stroke: Int = 0) {
+        fun rect(l: Float, t: Float, r: Float, b: Float, color: Int, radii: FloatArray, stroke: Int = 0, strokeW: Float = 2.5f) {
             val p = Path().apply { addRoundRect(RectF(l, t, r, b), radii, Path.Direction.CW) }
             fill.color = color
             canvas.drawPath(p, fill)
-            if (stroke != 0) { line.color = stroke; line.strokeWidth = 2.5f; canvas.drawPath(p, line) }
+            if (stroke != 0) { line.color = stroke; line.strokeWidth = strokeW; canvas.drawPath(p, line) }
         }
         fun r(all: Float) = FloatArray(8) { all }
         fun r(top: Float, bottom: Float) = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
         val darker = { c: Int -> ColorUtils.blendARGB(c, 0xFF000000.toInt(), 0.25f) }
         // 흰 옷은 바탕과 구분되게 테두리
         fun edge(c: Int) = if (ColorUtils.calculateLuminance(c) > 0.8) OUTLINE else 0
-
-        // 백팩은 몸 뒤에
-        if (bag.kind == "백팩") rect(CX - 62, 92f, CX + 62, 200f, darker(bag.argb), r(26f))
 
         // 다리 / 하의
         val legTop = 196f; val legBottom = 286f
@@ -113,26 +110,33 @@ class CharacterView(context: Context, attrs: AttributeSet? = null) : View(contex
             "후드티" -> rect(CX - 36, 150f, CX + 36, 186f, darker(top.argb), r(10f))
         }
 
-        // 가방 (앞)
+        // 가방 (앞): 상의와 색이 같아도 보이게 늘 진한 테두리 (흰 가방은 회색 테두리)
+        val bagEdge = if (ColorUtils.calculateLuminance(bag.argb) > 0.8) OUTLINE else ColorUtils.blendARGB(bag.argb, 0xFF000000.toInt(), 0.45f)
         when (bag.kind) {
+            // 백팩은 앞으로 멤: 어깨 끈 + 배 앞 가방 몸통 + 앞주머니 (가방 색이 잘 보이게)
             "백팩" -> { line.color = darker(bag.argb); line.strokeWidth = 7f
-                canvas.drawLine(CX - 44, 90f, CX - 44, 176f, line); canvas.drawLine(CX + 44, 90f, CX + 44, 176f, line) }
+                canvas.drawLine(CX - 40, 88f, CX - 32, 124f, line); canvas.drawLine(CX + 40, 88f, CX + 32, 124f, line)
+                rect(CX - 46, 118f, CX + 46, 198f, bag.argb, r(22f, 14f), bagEdge, 4f)
+                rect(CX - 32, 156f, CX + 32, 188f, darker(bag.argb), r(10f))
+                line.strokeWidth = 3f; canvas.drawLine(CX - 30, 134f, CX + 30, 134f, line) }
             "숄더백" -> { line.color = darker(bag.argb); line.strokeWidth = 6f
                 canvas.drawLine(CX - 50, 90f, CX + 70, 196f, line)
-                rect(CX + 52, 186f, CX + 94, 222f, bag.argb, r(8f), edge(bag.argb)) }
+                rect(CX + 52, 186f, CX + 94, 222f, bag.argb, r(8f), bagEdge, 4f) }
             "에코백" -> { line.color = bag.argb; line.strokeWidth = 5f
                 canvas.drawLine(CX + 62, 96f, CX + 66, 196f, line)
-                rect(CX + 46, 190f, CX + 92, 246f, bag.argb, r(4f), OUTLINE) }
+                rect(CX + 46, 190f, CX + 92, 246f, bag.argb, r(4f), bagEdge, 4f) }
         }
 
         // 머리
         fill.color = SKIN
         canvas.drawCircle(CX, 50f, 37f, fill)
-        rect(CX - 42, 8f, CX + 42, 34f, HAIR, floatArrayOf(40f, 40f, 40f, 40f, 4f, 4f, 4f, 4f))
+        // 모자를 쓰면 머리카락은 그리지 않음 (모자 아래로 삐져나와 보이지 않게)
+        if (!hat.worn) rect(CX - 42, 8f, CX + 42, 34f, HAIR, floatArrayOf(40f, 40f, 40f, 40f, 4f, 4f, 4f, 4f))
 
         // 모자
         when (hat.kind) {
-            "캡모자" -> { rect(CX - 42, 2f, CX + 42, 32f, hat.argb, r(36f, 2f), edge(hat.argb)); rect(CX - 10, 24f, CX + 66, 34f, hat.argb, r(6f), edge(hat.argb)) }
+            // 아랫면은 한 줄로 평탄하게: 모자 몸통과 챙의 바닥을 같은 높이(34)로, 챙은 오른쪽 끝만 둥글게
+            "캡모자" -> { rect(CX - 42, 2f, CX + 42, 34f, hat.argb, r(36f, 0f), edge(hat.argb)); rect(CX - 10, 24f, CX + 66, 34f, hat.argb, floatArrayOf(0f, 0f, 6f, 6f, 6f, 6f, 0f, 0f), edge(hat.argb)) }
             "비니" -> { rect(CX - 40, 0f, CX + 40, 34f, hat.argb, r(34f, 4f), edge(hat.argb)); rect(CX - 43, 24f, CX + 43, 38f, darker(hat.argb), r(6f)) }
             "버킷햇" -> { rect(CX - 34, 0f, CX + 34, 30f, hat.argb, r(20f, 2f), edge(hat.argb)); rect(CX - 56, 26f, CX + 56, 38f, hat.argb, r(6f), edge(hat.argb)) }
         }

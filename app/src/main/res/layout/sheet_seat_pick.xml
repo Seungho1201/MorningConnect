@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱에 들어오면: 지금 앉은 좌석 고르기 (꼭 골라야 닫힘). 오른쪽 위 '자리' 버튼으로도 열림 (그때는 닫을 수 있음) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="24dp">
+
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:accessibilityHeading="true"
+        android:text="지금 앉은 자리를 눌러 주세요"
+        android:textColor="@color/text_main"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/sub"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="20dp"
+        android:text="자리를 받을 분이 찾기 쉬워져요."
+        android:textColor="@color/seat_sub"
+        android:textSize="13sp" />
+
+    <!-- 간단한 칸 그림 (줄 × 구간, 코드에서 SeatMap 이 채움) -->
+    <LinearLayout
+        android:id="@+id/car"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="20dp" />
+
+    <TextView
+        android:id="@+id/spot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:accessibilityLiveRegion="polite"
+        android:gravity="center"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:textSize="15sp"
+        tools:text="왼쪽 줄, 2번 문에서 1번째 자리" />
+
+    <TextView
+        android:id="@+id/ok"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="20dp"
+        android:background="@drawable/btn_swap"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="이 자리로 할게요"
+        android:textColor="@color/white"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/later"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="4dp"
+        android:background="?attr/selectableItemBackground"
+        android:gravity="center"
+        android:text="나중에 할게요"
+        android:textColor="@color/seat_sub"
+        android:textSize="15sp" />
+</LinearLayout>

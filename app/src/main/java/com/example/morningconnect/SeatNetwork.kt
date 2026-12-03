@@ -62,10 +62,7 @@ class SimulatedSeatNetwork(private val random: Random = Random.Default) : SeatNe
     }
 
     private fun randomPeer(): Peer {
-        val look = Look(LookCatalog.categories.associateWith { cat ->
-            val kinds = LookCatalog.kinds.getValue(cat)
-            Item(random.nextInt(CLOTH_COLORS.size), kinds[random.nextInt(kinds.size)])
-        })
+        val look = randomColorLook(random).toAvatarLook()  // 내 오늘의 룩과 같은 형식 (색만)
         val total = random.nextInt(5, 60)
         return Peer(look, total - random.nextInt(0, 3).coerceAtMost(total), total)
     }
