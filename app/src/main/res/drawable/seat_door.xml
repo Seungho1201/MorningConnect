@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 좌석 구역 사이 문 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="2dp" /><solid android:color="@color/seat_door" /></shape>

@@ -56,7 +56,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         private const val STRETCH_MAX = 0.08f   // 끝 화면에서 더 밀 때 가장 많이 늘어나는 비율
         private const val BREATH_MIN = 0.85f    // 버튼 뒤 빛이 숨 쉬며 가장 작아질 때 (가장 클 때가 원래 크기)
         private const val BREATH_MS = 2200L     // 들이쉬기(또는 내쉬기) 한 번
-        private const val ASK_SEAT_ON_LAUNCH = false  // 처음 화면에서 착석 여부(앉아/서 있어요) 묻기: 일단 꺼 둠. true 로 바꾸면 다시 물음
+        private const val ASK_SEAT_ON_LAUNCH = true  // 앱에 들어오면 좌석 고르기 시트 (꼭 골라야 닫힘). false 면 오른쪽 위 '자리' 버튼으로만
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
@@ -183,6 +183,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             }
             news.setOnClickListener { goTo(NEWS) }
             navNews.setOnClickListener { goTo(NEWS) }
+            navSeat.setOnClickListener { askSeatSpot { render() } }  // 내 좌석 확인 · 바꾸기
             talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { open<TalkActivity>() } }
             game.setOnClickListener { nearbyOnly("미니게임", "게임할") { open<GameActivity>() } }
             my.setOnClickListener { open<MyActivity>() }
@@ -195,11 +196,13 @@ class MainActivity : AppCompatActivity(), PageHost {
             }
             menu.setItems(ringItems())
         }
+        // '서 있어요'는 이제 고르지 않음: 예전에 저장된 서 있음은 지움 (자리는 내 자리 화면에서 고르면 앉아 있음)
+        if (store.seat?.seated == false) store.seat = null
         if (savedInstanceState == null && SeatService.hasBle(this)) startBle()
         if (savedInstanceState == null) fromNotification(intent)
-        // 앱에 들어오면 먼저 지금 앉아 있는지 물어봄 (알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음)
+        // 앱에 들어오면 지금 앉은 좌석부터 고르게 (꼭 골라야 닫힘). 알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음
         if (ASK_SEAT_ON_LAUNCH && savedInstanceState == null && !SendDown.waiting && Handoff.fromJson(store.handoff)?.stage != Stage.MATCHED)
-            binding.root.post { if (!isFinishing) askSeat { render() } }
+            binding.root.post { if (!isFinishing && store.handoff == null) askSeatSpot(required = true) { render() } }
     }
 
     // 하차 알림의 '같은 칸에 알리기'
@@ -423,7 +426,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             val standing = store.seat?.seated == false
             // 같은 칸에 실제 사람이 없으면 (디버그 빌드) 가짜 승객의 자리 알림도 함께
             val offers = if (store.handoff == null) net?.offers().orEmpty().map { it.second } +
-                FakeCar.offers(this@MainActivity, standing) { render() } else emptyList()
+                FakeCar.offers(this@MainActivity, !waiting) { render() } else emptyList()  // 내가 알리는 중이 아니면 가짜 승객 자리 알림도
             centerIcon.setImageResource(when {
                 matched != null -> R.drawable.ic_link
                 celebrating -> R.drawable.ic_check
@@ -471,6 +474,10 @@ class MainActivity : AppCompatActivity(), PageHost {
                 else -> null
             }
             carCount.text = count?.toString() ?: "–"
+            // 역명판 가운데 '내 좌석': 지금 고른 자리
+            val mine = store.todaySeat?.location
+            seatText.text = mine?.short() ?: "골라 주세요"
+            navSeat.contentDescription = "내 좌석, ${mine?.sentence() ?: "고르지 않음"}. 눌러서 바꾸기"
             carCount.contentDescription = if (count != null) "같은 칸 ${count}명" else "블루투스 꺼짐. 눌러서 켜기"
             // 둘레의 프로필 (눌러서 연결). 서 있으면 프로필 없이 바로 연결.
             // 앉아 있어도 띄움: 착석 여부를 바꾸는 버튼이 없어서, 지난 교체로 '앉아 있음'이 된 채 알림을 못 보는 일이 없게
@@ -572,9 +579,9 @@ class MainActivity : AppCompatActivity(), PageHost {
 
     // 연결됐을 때: 가운데 '연결 완료' + 상대와의 대략 거리, 링의 상대 룩 · 교체 완료 버튼 상태
     private fun renderMatched(matched: Handoff) = with(binding) {
-        matched.partner?.look?.let { l ->
+        matched.partnerAvatarLook?.let { l ->
             partnerAvatar.look = l
-            partnerLook.contentDescription = "상대 룩, ${l.summary()}"
+            partnerLook.contentDescription = "상대 룩, ${matched.partnerColorLook?.summary() ?: l.summary()}"
         }
         // 아래 줄은 상대와의 대략 거리 (블루투스 신호 세기, 2초마다 새로)
         val far = distanceText(if (FakeCar.isFake(matched)) FakeCar.distance(matched)
@@ -744,9 +751,9 @@ class MainActivity : AppCompatActivity(), PageHost {
     // 프로필(오늘의 룩 캐릭터) + 파란 빛. 누르면 새 자리 알림 화면 → '갈게요'로 연결
     private fun offerBadge(h: Handoff): View {
         val b = ItemOfferBinding.inflate(layoutInflater, binding.menu, false)
-        val look = h.partner?.look ?: Look.DEFAULT
+        val look = h.partnerAvatarLook ?: Look.DEFAULT
         b.avatar.look = look
-        b.avatar.contentDescription = "자리 알림. 같은 칸 자리가 곧 비어요. ${look.summary()}. 눌러서 바로 연결"
+        b.avatar.contentDescription = "자리 알림. 같은 칸 자리가 곧 비어요. ${h.partnerColorLook?.summary() ?: look.summary()}. 눌러서 바로 연결"
         ViewCompat.setAccessibilityLiveRegion(b.avatar, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE)
         b.avatar.setOnClickListener { acceptOffer(h) }
         val pulse = ObjectAnimator.ofPropertyValuesHolder(
@@ -766,27 +773,35 @@ class MainActivity : AppCompatActivity(), PageHost {
     }
 
     // 상대 룩: 연결된 상대의 옷차림을 크게 (서로 찾을 때)
+    // 상대 룩: 연결된 상대의 오늘의 룩 (읽기 전용 색상 띠 + 색 이름 요약 크게)
     private fun showPartnerLook() {
         val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
-        val p = h.partner ?: return
+        val avatar = h.partnerAvatarLook ?: return
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(24.dp, 8.dp, 24.dp, 0)
         }
-        box.addView(CharacterView(this).apply { look = p.look; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+        box.addView(CharacterView(this).apply { look = avatar; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
             LinearLayout.LayoutParams(120.dp, 150.dp))
+        // 색 이름 요약 (색을 구별하기 어려운 분도 알 수 있게 글자로)
         box.addView(TextView(this).apply {
-            text = p.look.summary()
-            textSize = 17f
+            text = h.partnerColorLook?.summary().orEmpty().ifEmpty { avatar.summary() }
+            textSize = 20f
             gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.ink))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_main))
             setPadding(0, 12.dp, 0, 0)
         })
+        box.contentDescription = h.partnerColorLook?.spoken() ?: avatar.summary()
+        // TODO(동료 담당): 자리 받는 사람이 넘겨주는 분의 좌석 보기. 여기 아래에 읽기 전용 좌석 배치도
+        //   (SeatMap(interactive = false).select(seat)) 와 위치 문장(seat.sentence())을 붙이면 됨.
+        //   좌석은 자리 알림(Offer.seat)으로 이미 받아 h.partnerSeatLocation 에 들어 있음
+        val card = box
         MaterialAlertDialogBuilder(this)
             .setTitle("상대 룩")
-            .setMessage("이 옷차림의 분을 찾으세요.")
-            .setView(box)
+            .setMessage("이 옷 색의 분을 찾으세요.")
+            .setView(card)
             .setPositiveButton("확인", null)
             .show()
     }

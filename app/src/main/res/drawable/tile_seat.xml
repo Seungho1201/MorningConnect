@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 칸 그림의 의자 구간: 고르면 노선색으로 채움 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#330052A4">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <shape><corners android:radius="8dp" /><solid android:color="@color/line_color" /></shape>
+            </item>
+            <item>
+                <shape><corners android:radius="8dp" /><solid android:color="@color/home_bg" /><stroke android:width="1dp" android:color="@color/home_line" /></shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

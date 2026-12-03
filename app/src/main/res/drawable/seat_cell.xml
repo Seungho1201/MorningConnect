@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 내 자리 좌석 한 칸: 고르면 강조색 + 짙은 테두리 (체크 표시는 코드에서 함께) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape><corners android:radius="8dp" /><solid android:color="@color/seat_accent" /><stroke android:width="2dp" android:color="@color/seat_accent_dark" /></shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape><corners android:radius="8dp" /><solid android:color="#C9D3E6" /></shape>
+    </item>
+    <item>
+        <shape><corners android:radius="8dp" /><solid android:color="@color/seat_idle" /></shape>
+    </item>
+</selector>

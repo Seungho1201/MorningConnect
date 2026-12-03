@@ -23,8 +23,10 @@ object FakeCar {
     private val random = Random.Default
     private var enabled: Boolean? = null
 
+    // 디버그 빌드만. 단위 테스트(Robolectric)에서는 꺼서 가짜 승객의 타이머가 테스트 사이에 끼어들지 않게
     private fun enabled(context: Context) = enabled
-        ?: (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0).also { enabled = it }
+        ?: (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && android.os.Build.FINGERPRINT != "robolectric")
+            .also { enabled = it }
 
     // 지금 시뮬레이션을 쓰는지: 디버그 빌드 + 블루투스로 잡히는 실제 사람이 없음
     fun active(context: Context): Boolean {
@@ -45,10 +47,7 @@ object FakeCar {
     }
 
     private fun peer(): Peer {
-        val look = Look(LookCatalog.categories.associateWith { cat ->
-            val kinds = LookCatalog.kinds.getValue(cat)
-            Item(random.nextInt(CLOTH_COLORS.size), kinds[random.nextInt(kinds.size)])
-        })
+        val look = randomColorLook(random).toAvatarLook()  // 내 오늘의 룩과 같은 형식 (색만)
         val total = random.nextInt(5, 60)
         return Peer(look, total - random.nextInt(0, 3).coerceAtMost(total), total, FAKE_DEVICE)
     }
@@ -63,8 +62,9 @@ object FakeCar {
     private var nextOffer: SeatNetwork.Cancel? = null
 
     // 홈이 그릴 때마다 부름. 서 있고 아직 아무와도 연결 전이면 잠시 뒤 한 명이 '곧 내려요'를 알림
-    fun offers(context: Context, standing: Boolean, onChange: () -> Unit): List<Handoff> {
-        if (!standing || !active(context) || context.store.handoff != null) {
+    // listening: 자리 알림을 받을 때 (내가 '곧 내려요'를 알리는 중이 아닐 때)
+    fun offers(context: Context, listening: Boolean, onChange: () -> Unit): List<Handoff> {
+        if (!listening || !active(context) || context.store.handoff != null) {
             nextOffer?.cancel(); nextOffer = null
             offers.clear()
             return emptyList()
@@ -76,7 +76,8 @@ object FakeCar {
             val dest = Line.step(cur, random.nextInt(1, 4), clock.dir)
             val h = Handoff.create(Role.RECEIVER, dest).apply {
                 partner = peer()
-                partnerSpot = random.nextInt(SeatSpot.SIDES.size * SeatSpot.BLOCKS.size)  // 가짜 승객도 앉은 자리가 있음
+                partnerSeat = random.nextInt(SeatLocation.COUNT)  // 가짜 승객도 내 자리가 있음
+                partnerStrip = ColorStripLook.from(partner!!.look).pack()  // 아바타와 같은 색
             }
             offers[h.id] = h
             main.postDelayed({ if (offers.remove(h.id) != null) onChange() }, OFFER_LIFE_MS)

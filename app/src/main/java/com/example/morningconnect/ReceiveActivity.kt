@@ -56,8 +56,8 @@ class ReceiveActivity : AppCompatActivity() {
         val stops = Line.stopsBetween(cur, handoff.destStation, clock.dir).coerceAtLeast(0)
         binding.`when`.text = "${stops}정거장 뒤 ${Line.at(handoff.destStation).name}에서 내릴 예정이에요"
 
-        binding.avatar.look = giver.look
-        binding.lookText.text = giver.look.summary()
+        handoff.partnerAvatarLook?.let { binding.avatar.look = it }
+        binding.lookText.text = partnerText(handoff)  // 오늘의 룩 색 + 앉은 자리
         binding.trust.text = "신뢰도 ${giver.trust} · 약속 이행 ${giver.kept}/${giver.total}회"
         binding.giver.contentDescription = "넘겨주는 분: ${binding.lookText.text}, ${binding.trust.text}"
 

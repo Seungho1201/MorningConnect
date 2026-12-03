@@ -124,6 +124,7 @@
                     android:focusable="true"
                     android:gravity="center_vertical">
 
+                    <!-- 넘겨주는 분의 오늘의 룩: 아바타 (고른 색으로 기본 모양) -->
                     <com.example.morningconnect.CharacterView
                         android:id="@+id/avatar"
                         android:layout_width="60dp"

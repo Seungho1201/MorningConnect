@@ -25,15 +25,30 @@ class Handoff(
     // 자리 교체 완료: 나·상대가 각각 눌렀는지. 둘 다 누르면 연결이 끝남
     var swapped = false
     var partnerSwapped = false
-    // 넘겨주는 사람이 앉은 대략 위치 (SeatSpot.code, 모르면 -1): 받는 사람 화면에 보여 줌
-    var partnerSpot = -1
+    // 넘겨주는 사람의 내 자리: 좌석 (SeatLocation.code, 모르면 -1) + 소품 태그 (LookTag 비트).
+    // 블루투스로 받아 저장만 함. TODO(동료 담당): 받는 사람 화면에 좌석 보여 주기 (MainActivity.showPartnerLook 주석 참고)
+    var partnerSeat = -1
+    var partnerTags = 0
+    var partnerStrip = -1  // 상대 오늘의 룩 색상 띠 (ColorStripLook.pack, 모르면 -1)
+
+    // 상대 아바타: 내 오늘의 룩과 같은 형식 (색만, 기본 모양). 예전 버전이 보낸 룩도 색만 뽑아 같은 모양으로
+    val partnerAvatarLook get() = partnerColorLook?.toAvatarLook()
+
+    // 상대 오늘의 룩 색: 받은 게 없으면(예전 버전) 상대 룩의 상의·하의·신발 색으로
+    val partnerColorLook get() =
+        if (partnerStrip >= 0) ColorStripLook.unpack(partnerStrip) else partner?.look?.let(ColorStripLook::from)
+
+    val partnerSeatLocation get() = SeatLocation.fromCode(partnerSeat)
+
+    // 상대 한 줄 룩: 상의·하의는 상대 룩에서, 태그는 자리 알림에서
+    val partnerLookSummary get() = partner?.look?.let { LookSummary.from(it, LookTag.fromBits(partnerTags)) }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("role", role.name).put("secret", secret)
         .put("dest", destStation).put("stage", stage.name)
         .apply {
             partner?.let { put("pLook", it.look.toJson()).put("pKept", it.kept).put("pTotal", it.total).put("pDev", it.device) }
-            put("swapped", swapped).put("pSwapped", partnerSwapped).put("pSpot", partnerSpot)
+            put("swapped", swapped).put("pSwapped", partnerSwapped).put("pSeat", partnerSeat).put("pTags", partnerTags).put("pStrip", partnerStrip)
         }
 
     companion object {
@@ -53,7 +68,7 @@ class Handoff(
                     o.getString("id"), Role.valueOf(o.getString("role")), o.getString("secret"),
                     o.getInt("dest"), Stage.valueOf(o.getString("stage")),
                     o.optJSONObject("pLook")?.let { Peer(Look.fromJson(it), o.getInt("pKept"), o.getInt("pTotal"), o.optInt("pDev")) },
-                ).apply { swapped = o.optBoolean("swapped"); partnerSwapped = o.optBoolean("pSwapped"); partnerSpot = o.optInt("pSpot", -1) }
+                ).apply { swapped = o.optBoolean("swapped"); partnerSwapped = o.optBoolean("pSwapped"); partnerSeat = o.optInt("pSeat", -1); partnerTags = o.optInt("pTags"); partnerStrip = o.optInt("pStrip", -1) }
             }.getOrNull()
         }
     }

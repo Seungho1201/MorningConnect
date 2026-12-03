@@ -50,4 +50,11 @@
     <color name="ok">#22C55E</color>          <!-- 연결 상태 점 -->
     <color name="ok_ring">#4022C55E</color>   <!-- 상태 점 바깥 링 (ok 25%) -->
     <color name="status_sub">#D1D5DB</color>  <!-- 상태 바 오른쪽 거리 문구 -->
+    <!-- 내 자리: 좌석 배치도 -->
+    <color name="seat_accent">#2350A0</color>   <!-- 고른 좌석 -->
+    <color name="seat_accent_dark">#16346B</color>  <!-- 고른 좌석 테두리 (색만으로 구분하지 않게) -->
+    <color name="seat_idle">#E3E8F1</color>     <!-- 안 고른 좌석 -->
+    <color name="seat_door">#BFC7D5</color>     <!-- 문 -->
+    <color name="seat_sub">#4A5368</color>      <!-- 보조 글자 -->
+    <color name="strip_border">#CCD2DC</color>  <!-- 오늘의 룩 색상 띠: 밝은 띠 테두리 · 안 고른 띠 점선 -->
 </resources>

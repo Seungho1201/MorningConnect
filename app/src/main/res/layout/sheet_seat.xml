@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 앱에 들어오면: 지금 앉아 있는지 → 내릴 역 (아래에서 올라오는 시트, SeatSheet.kt) -->
+<!-- 앱에 들어오면: 지금 앉아 있는지 → 앉아 있으면 칸 안 대략 위치 (아래에서 올라오는 시트, SeatSheet.kt) -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -84,7 +84,88 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 내릴 역 (앉아 있어요 · 서 있어요 둘 다) -->
+        <!-- 앉아 있어요를 고르면: 칸 그림에서 대략 위치 -->
+        <LinearLayout
+            android:id="@+id/where"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:accessibilityHeading="true"
+                android:text="대략 어디쯤 앉아 계세요?"
+                android:textColor="@color/text_main"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="정확하지 않아도 괜찮아요. 받을 사람이 찾기 쉬워져요."
+                android:textColor="@color/text_sub2"
+                android:textSize="12sp" />
+
+            <!-- 진행 방향 (칸 그림의 오른쪽이 앞) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="10dp"
+                android:drawablePadding="2dp"
+                android:gravity="center_vertical"
+                android:importantForAccessibility="no"
+                android:text="진행 방향"
+                android:textColor="@color/line_color"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:drawableEndCompat="@drawable/ic_chevron_small"
+                app:drawableTint="@color/line_color" />
+
+            <!-- 칸 그림: 위 줄 = 진행 방향 왼쪽, 아래 줄 = 오른쪽. 의자 구간 사이는 문 (코드에서 채움) -->
+            <LinearLayout
+                android:id="@+id/car"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/car_body"
+                android:orientation="vertical"
+                android:padding="8dp" />
+
+            <TextView
+                android:id="@+id/spot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:accessibilityLiveRegion="polite"
+                android:gravity="center"
+                android:textColor="@color/text_sub2"
+                android:textSize="14sp"
+                tools:text="왼쪽 줄 · 가운데 의자" />
+
+            <!-- 확인은 아래 하차역과 함께 한 번에 (okStand) -->
+            <TextView
+                android:id="@+id/ok"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/btn_swap"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="이 위치로 할게요"
+                android:textColor="@color/white"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 내릴 역 (앉아 있어요 · 서 있어요 둘 다): 앉아 있으면 위치 아래에, 서 있으면 바로 -->
         <LinearLayout
             android:id="@+id/whereStand"
             android:layout_width="match_parent"
@@ -98,7 +179,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
                 android:accessibilityHeading="true"
-                android:text="어디서 내리세요?"
+                android:text="어디서 내리세요? (선택)"
                 android:textColor="@color/text_main"
                 android:textSize="16sp"
                 android:textStyle="bold" />

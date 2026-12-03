@@ -112,6 +112,22 @@ class Store private constructor(private val prefs: SharedPreferences) {
         }
         set(value) = prefs.edit { putString("passed", JSONArray(value.map { JSONArray().put(it.first).put(it.second) }).toString()) }
 
+    // ---------- 오늘의 룩 = 색상 띠 (상의 · 하의 · 신발 색) ----------
+    // 저장한 적 없으면 예전 오늘의 룩(아바타)에서 색만 옮겨 옴. 예전 것도 없으면 빈 띠
+    var colorLook: ColorStripLook
+        get() = prefs.getString("colorLook", null)?.let { ColorStripLook.fromJson(JSONObject(it)) }
+            ?: if (prefs.contains("look")) ColorStripLook.from(look) else ColorStripLook()
+        set(value) = prefs.edit { putString("colorLook", value.toJson().toString()) }
+
+    // ---------- 내 자리 (좌석 위치 + 한 줄 룩) ----------
+    // 없으면 null. 한 줄 룩 기본값은 예전 오늘의 룩(아바타)의 상의·하의
+    var todaySeat: TodaySeat?
+        get() = TodaySeat.fromJson(prefs.getString("todaySeat", null)?.let(::JSONObject), look)
+        set(value) = prefs.edit { putString("todaySeat", value?.toJson()?.toString()) }
+
+    // 저장 전에도 쓰는 한 줄 룩 (내 자리가 없으면 오늘의 룩에서 옮겨 옴)
+    val lookSummary get() = todaySeat?.look ?: LookSummary.from(look)
+
     // ---------- 착석 여부 · 칸 안 대략 위치 ----------
     var seat: SeatSpot?
         get() = SeatSpot.fromJson(prefs.getString("seat", null)?.let(::JSONObject))

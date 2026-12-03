@@ -12,7 +12,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
 /**
- * 착석 여부 시트: 지금 앉아 있는지 서 있는지 고르고, 내릴 역을 고른다 (앉은 위치는 고르지 않음).
+ * 착석 여부 시트: 지금 앉아 있는지 고르고, 앉아 있으면 칸 그림에서 대략 위치를 고른다.
  * 앱에 들어올 때(홈) 한 번 뜬다. 고르면 store.seat 에 저장하고 onDone.
  * 고르지 않고 닫으면 저장하지 않음.
  */
@@ -24,17 +24,28 @@ fun AppCompatActivity.askSeat(onDone: () -> Unit) {
         behavior.skipCollapsed = true
     }
     val saved = store.seat
+    var side = saved?.takeIf { it.seated && it.spotKnown }?.side
+    var block = saved?.takeIf { it.seated && it.spotKnown }?.block
+    val tiles = HashMap<Pair<Int, Int>, View>()
     var isSeated = saved?.seated
-    var updateOk: () -> Unit = {}  // 확인 버튼: 앉아 있는지·서 있는지와 하차역을 골라야 누를 수 있음
+    var updateOk: () -> Unit = {}  // 확인 버튼: 앉아 있으면 위치 + 하차역, 서 있으면 하차역을 골라야 누를 수 있음
+
+    fun refresh() {
+        tiles.forEach { (k, v) -> v.isSelected = k == (side to block) }
+        val picked = side != null && block != null
+        s.spot.text = if (picked) "${SeatSpot.SIDES[side!!]} 줄 · ${seatBlockName(block!!)}" else "칸 그림에서 앉은 곳을 눌러 주세요"
+        s.spot.setTextColor(getColor(if (picked) R.color.line_color else R.color.text_sub2))
+        updateOk()
+    }
 
     fun choose(seated: Boolean) {
         s.seated.isSelected = seated
         s.standing.isSelected = !seated
         isSeated = seated
+        s.where.isVisible = seated
         s.whereStand.isVisible = true  // 하차역은 둘 다
         s.destDesc.text = if (seated) "내릴 역을 알아야 그 전에 같은 칸에 자리를 알릴 수 있어요."
             else "내릴 역을 알아야 그 전에 비는 자리를 받을 수 있어요."
-        s.okStand.text = "이 역에서 내릴게요"
         updateOk()
     }
 
@@ -52,12 +63,19 @@ fun AppCompatActivity.askSeat(onDone: () -> Unit) {
             name.setTextColor(getColor(if (on) R.color.line_color else R.color.text_main))
             row.contentDescription = "${name.text}, ${Line.stopsBetween(cur, st, clock.dir)}정거장" + if (on) ", 선택됨" else ""
         }
-        s.destSpot.text = dest?.let { "${Line.at(it).name}에서 내려요" } ?: "내릴 역을 골라 주세요"
+        s.destSpot.text = dest?.let { "${Line.at(it).name}에서 내려요" } ?: "하차역은 나중에 골라도 돼요"
         s.destSpot.setTextColor(getColor(if (dest != null) R.color.line_color else R.color.text_sub2))
         updateOk()
     }
     updateOk = {
-        s.okStand.isEnabled = dest != null && isSeated != null
+        // 하차역은 선택: 앉아 있으면 위치만, 서 있으면 그대로 저장할 수 있음
+        s.okStand.isEnabled = isSeated == false || (isSeated == true && side != null && block != null)
+        s.okStand.text = when {
+            isSeated == true && dest != null -> "이 위치와 역으로 할게요"
+            isSeated == true -> "이 위치로 할게요"
+            dest != null -> "이 역에서 내릴게요"
+            else -> "서 있음으로 할게요"
+        }
     }
     fun stopRow(station: Int, right: String, onClick: () -> Unit): Pair<View, TextView> {
         val row = LinearLayout(this).apply {
@@ -90,30 +108,81 @@ fun AppCompatActivity.askSeat(onDone: () -> Unit) {
         stopRows[st] = stopRow(st, "${Line.stopsBetween(cur, st, clock.dir)}정거장") { dest = st; refreshDest() }
     }
     stopRow(-1, "›") {
-        // 더 먼 역: 지금 고른 착석 여부를 저장하고 하차역 설정 화면으로
-        store.seat = seatOf(isSeated)
+        // 더 먼 역: 지금 고른 착석 여부(앉아 있으면 위치까지)를 저장하고 하차역 설정 화면으로
+        store.seat = if (isSeated == true) SeatSpot(true, side ?: SeatSpot.UNKNOWN, block ?: SeatSpot.UNKNOWN) else SeatSpot(seated = false)
         dialog.dismiss()
         onDone()
         startActivity(android.content.Intent(this, DestinationActivity::class.java))
     }.first.contentDescription = "더 먼 역 고르기, 하차역 설정 화면 열기"
 
+    // 칸 그림: 위 줄(왼쪽) · 통로 · 아래 줄(오른쪽). 오른쪽이 진행 방향 앞이라 뒤 끝(4)부터 앞 끝(0) 순서로 그림
+    fun row(sideIdx: Int) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        for ((n, b) in (4 downTo 0).withIndex()) {
+            if (n > 0) addView(door(top = sideIdx == 0), LinearLayout.LayoutParams(12.dp, 48.dp))
+            val end = b == 0 || b == 4
+            val tile = TextView(context).apply {
+                text = if (end) "끝" else "의자"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.tile_seat)
+                setTextColor(context.getColorStateList(R.color.seat_tile_text))
+                isClickable = true; isFocusable = true
+                contentDescription = "${SeatSpot.SIDES[sideIdx]} 줄 ${seatBlockName(b)}"
+                setOnClickListener { side = sideIdx; block = b; refresh() }
+            }
+            tiles[sideIdx to b] = tile
+            addView(tile, LinearLayout.LayoutParams(0, 48.dp, if (end) 0.7f else 1f))
+        }
+    }
+    s.car.addView(row(0))
+    s.car.addView(TextView(this).apply {
+        text = "통로"
+        textSize = 10f
+        gravity = Gravity.CENTER
+        setTextColor(getColor(R.color.text_sub))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 22.dp))
+    s.car.addView(row(1))
+
     s.stops.clipToOutline = true  // 고른 줄 배경이 카드의 둥근 모서리 밖으로 나오지 않게
     s.seated.setOnClickListener { choose(true) }
     s.standing.setOnClickListener { choose(false) }
     s.okStand.setOnClickListener {
-        val st = dest ?: return@setOnClickListener
-        store.seat = seatOf(isSeated ?: return@setOnClickListener)
-        if (store.destination?.station != st || store.stopsLeft() == null) {
+        store.seat = if (isSeated == true) SeatSpot(true, side ?: return@setOnClickListener, block ?: return@setOnClickListener)
+            else SeatSpot(seated = false)
+        val st = dest
+        if (st != null && (store.destination?.station != st || store.stopsLeft() == null)) {
             store.destination = Destination(st, store.alertBefore, clock.arrivalAt(st))
             ArrivalAlarm.schedule(this)
         }
         dialog.dismiss()
         onDone()
     }
+    s.ok.setOnClickListener {
+        val sd = side ?: return@setOnClickListener
+        val bl = block ?: return@setOnClickListener
+        store.seat = SeatSpot(seated = true, side = sd, block = bl)
+        dialog.dismiss()
+        onDone()
+    }
+
     if (saved != null) choose(saved.seated)
+    refresh()
     refreshDest()
     dialog.show()
 }
 
-// 앉아 있으면 위치는 모름으로 (칸 안 위치는 고르지 않음)
-private fun seatOf(seated: Boolean?) = if (seated == true) SeatSpot(true, SeatSpot.UNKNOWN, SeatSpot.UNKNOWN) else SeatSpot(seated = false)
+// 구간 이름 (시트 요약 · 화면 읽기용)
+fun seatBlockName(block: Int) = when (block) {
+    0 -> "앞쪽 끝 (노약자석)"
+    4 -> "뒤쪽 끝 (노약자석)"
+    else -> "${SeatSpot.BLOCKS[block]} 의자"
+}
+
+// 의자 구간 사이의 문: 바깥쪽 가장자리에 노선색 짧은 막대
+private fun AppCompatActivity.door(top: Boolean) = FrameLayout(this).apply {
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    addView(View(context).apply { setBackgroundColor(getColor(R.color.line_color)) },
+        FrameLayout.LayoutParams(8.dp, 4.dp, Gravity.CENTER_HORIZONTAL or if (top) Gravity.TOP else Gravity.BOTTOM))
+}
