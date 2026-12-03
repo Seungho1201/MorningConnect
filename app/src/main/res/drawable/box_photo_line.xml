@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 뉴스 목록 썸네일 (연한 노선색) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="14dp" /><solid android:color="@color/line_soft" /></shape>

@@ -32,6 +32,8 @@
     <color name="home_bg">#F3F6FA</color>
     <color name="line_color">#0052A4</color>  <!-- 지금 노선 색 (1호선 남색): 노선 선·역 점·배지·버튼 뒤 빛 -->
     <color name="line_soft">#EEF4FB</color>  <!-- 연한 노선색: 고른 줄 배경 · 칩 -->
+    <color name="line_deep">#003B76</color>  <!-- 짙은 노선색: 뉴스 TOP 1 썸네일 -->
+    <color name="line_pale">#B9D3EE</color>  <!-- 노선색 바탕 위 보조 글자 -->
     <color name="home_line">#E3E8EF</color>  <!-- 카드 테두리·구분선 -->
     <!-- 노선 카드: 하차역 (노선별로 바꿀 수 있게 line_color 와 함께 여기서만 정함) -->
     <color name="dest_color">#E8590C</color>     <!-- 하차역 마커 -->

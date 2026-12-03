@@ -102,6 +102,14 @@ fun TextView.pillOn(on: Boolean, offBg: Int = R.drawable.pill) {
     setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
 }
 
+// 노선색 탭 (뉴스·오늘의 룩): 고르면 노선색 채움, 아니면 흰 바탕 + 테두리
+fun TextView.linePill(on: Boolean) {
+    isSelected = on
+    setBackgroundResource(if (on) R.drawable.pill_line_on else R.drawable.pill_line_off)
+    setTextColor(if (on) Color.WHITE else context.getColor(R.color.text_main))
+    setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+}
+
 val Int.dp: Int get() = (this * Resources.getSystem().displayMetrics.density).toInt()
 
 fun roundBox(fill: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 0) = GradientDrawable().apply {

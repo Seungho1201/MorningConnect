@@ -6,6 +6,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/home_bg"
     android:orientation="vertical">
 
     <include
@@ -65,8 +66,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:background="@drawable/card_dark"
-                    android:backgroundTint="@color/dark"
+                    android:background="@drawable/card_line_fill"
+                    android:clipToOutline="true"
                     android:foreground="?attr/selectableItemBackground"
                     android:orientation="vertical">
 
@@ -74,7 +75,7 @@
                         android:id="@+id/topImage"
                         android:layout_width="match_parent"
                         android:layout_height="140dp"
-                        android:background="@color/news_dark"
+                        android:background="@color/line_deep"
                         android:gravity="center"
                         android:importantForAccessibility="no"
                         android:textColor="#B3FFFFFF"
@@ -93,7 +94,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="TOP 1"
-                            android:textColor="@color/mint"
+                            android:textColor="@color/line_pale"
                             android:textSize="13sp" />
 
                         <TextView
@@ -114,7 +115,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:textColor="@color/dark_sub"
+                            android:textColor="@color/line_pale"
                             android:textSize="13sp"
                             tools:text="언론사 · 12분 전" />
                     </LinearLayout>
@@ -123,6 +124,7 @@
                 <LinearLayout
                     android:id="@+id/list"
                     style="@style/Card"
+                    android:background="@drawable/card_route"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
@@ -137,6 +139,7 @@
     <LinearLayout
         android:id="@+id/listen"
         style="@style/Card"
+        android:background="@drawable/card_route"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
@@ -151,7 +154,7 @@
             android:id="@+id/play"
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:background="@drawable/circle_green"
+            android:background="@drawable/circle_line"
             android:importantForAccessibility="no"
             android:padding="10dp"
             android:src="@drawable/ic_play" />
