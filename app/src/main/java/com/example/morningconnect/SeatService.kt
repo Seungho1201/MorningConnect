@@ -101,8 +101,40 @@ class SeatService : Service() {
         override fun run() {
             val live = now()
             if (live != shownLive) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(live))
+            checkAskSwap()
             ticker.postDelayed(this, LIVE_REFRESH_MS)
         }
+    }
+
+    // 연결 중 자리를 바꿨는지 물음 (연결마다 한 번): 넘겨주는 사람의 하차역을 지났거나, 상대가 크게 멀어진 채 FAR_HOLD_MS 가 지남.
+    // 상대 GPS 는 주고받지 않음 (서버가 없고, 블루투스 밖으로 멀어지면 어차피 못 받음): 블루투스 신호로 판단
+    private var farSince = 0L
+    private val askedSwap = HashSet<String>()
+    private fun checkAskSwap() {
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id !in askedSwap }
+            ?: run { farSince = 0L; return }
+        val clock = store.clock
+        val title = askSwapTitle(clock.current(), h.destStation, clock.dir, farFor(h)) ?: return
+        askedSwap += h.id
+        onAskSwap?.let { it(title); return }  // 홈이 떠 있으면 바로 물음
+        notifyAskSwap(this, title)
+    }
+
+    // 상대가 크게 멀어진 채 FAR_HOLD_MS 가 지남
+    private fun farFor(h: Handoff): Boolean {
+        val p = h.partner?.device
+        val net = SeatNetwork.instance as? BleSeatNetwork
+        val far = when {
+            p == null -> false
+            FakeCar.isFake(h) -> FakeCar.distance(h) >= FAR_M
+            else -> net != null && partnerFar(net.seenAgo(p), net.distance(p))
+        }
+        if (!far) { farSince = 0L; return false }
+        val now = SystemClock.elapsedRealtime()
+        if (farSince == 0L) farSince = now
+        if (now - farSince < FAR_HOLD_MS) return false
+        farSince = 0L
+        return true
     }
 
     private fun refreshNow() {
@@ -184,6 +216,7 @@ class SeatService : Service() {
         private const val ONGOING_ID = 2
         private const val TALK_ID = ONGOING_ID + 3  // +1 연결 완료, +2 상대 해제
         private const val INVITE_ID = ONGOING_ID + 4
+        private const val ASK_SWAP_ID = ONGOING_ID + 5
         private const val LIVE_REFRESH_MS = 1_000L  // 같은 칸 인원·자리 알림이 바뀌었는지 보는 간격
 
         // 실시간 알림 내용. chip = 상태 표시줄 칩 글자 (7자 안쪽만 다 보임)
@@ -240,6 +273,28 @@ class SeatService : Service() {
 
         // 앱이 떠 있을 때 상대가 연결을 해제하거나 자리 교체 완료를 누르면 (알림 대신 화면에서 바로)
         var onPartnerChanged: (() -> Unit)? = null
+
+        // 연결된 상대가 크게 멀어짐: 신호가 LOST_MS 넘게 없거나 FAR_M 넘게 떨어짐. 이게 FAR_HOLD_MS 이어지면 자리를 바꿨는지 물음
+        const val FAR_M = 20.0
+        const val LOST_MS = 15_000L
+        const val FAR_HOLD_MS = 20_000L
+        fun partnerFar(seenAgoMs: Long?, meters: Double?) = seenAgoMs == null || seenAgoMs > LOST_MS || (meters ?: 0.0) >= FAR_M
+
+        // 자리를 바꿨는지 물을 까닭 = 물을 때 제목 (없으면 null): 넘겨주는 사람의 하차역을 지남 / 상대가 크게 멀어짐
+        fun askSwapTitle(cur: Int, dest: Int, dir: Int, far: Boolean) = when {
+            Line.stopsBetween(cur, dest, dir) < 0 -> "${Line.at(dest).name.josa("을", "를")} 지났어요"
+            far -> "상대와 멀어졌어요"
+            else -> null
+        }
+
+        // 홈이 떠 있으면 알림 대신 화면에서 바로 물음 (인자 = 제목)
+        var onAskSwap: ((String) -> Unit)? = null
+
+        // 앱이 뒤에 있거나 다른 화면일 때: 누르면 홈에서 자리를 바꿨는지 물음
+        fun notifyAskSwap(context: Context, title: String) = post(
+            context, ASK_SWAP_ID, title, "자리를 바꿨나요? 눌러서 알려 주세요",
+            activity(context, 16, home(context).putExtra(MainActivity.EXTRA_ASK_SWAP, title)),
+        )
 
         // 넘겨주는 사람: 앱이 뒤에 있을 때 누가 '갈게요'를 눌렀다고 알림
         fun notifyMatched(context: Context) = post(
@@ -376,7 +431,8 @@ fun partnerSwapped(context: Context, from: Int, session: String, on: Boolean = t
     SeatService.onPartnerChanged?.invoke()
 }
 
-private fun finishSwap(context: Context, h: Handoff) {
+// 둘 다 교체 완료를 눌렀을 때, 또는 상대가 멀어져 내가 '바꿨어요'라고 했을 때 (상대는 이미 블루투스 밖이라 혼자 끝냄)
+fun finishSwap(context: Context, h: Handoff) {
     SeatNetwork.instance.swapped(h, done = true)
     // 자리 교체가 끝나면 착석 여부도 바뀜: 받은 사람은 이제 앉아 있음(위치는 아직 모름), 넘겨준 사람은 곧 내림(다음에 탈 때 다시 물음)
     context.store.seat = if (h.role == Role.RECEIVER) SeatSpot(seated = true, side = SeatSpot.UNKNOWN, block = SeatSpot.UNKNOWN) else null

@@ -105,6 +105,23 @@ class FlowTest {
     }
 
     @Test
+    fun partnerFar_askSwapped_yesFinishesHere() {
+        // '상대와 멀어졌어요' 알림으로 들어오면 홈에서 물음. '바꿨어요'면 상대 확인 없이 교체 완료로 끝남 (약속 이행 +1)
+        store.handoff = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }.toJson()
+        val kept = store.promisesKept
+        val intent = android.content.Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ASK_SWAP, "상대와 멀어졌어요")
+        ActivityScenario.launch<MainActivity>(intent).onActivity {
+            idle(1)
+            val d = latestDialog()
+            assertTrue(d.isShowing)
+            d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle(1)
+            assertNull(store.handoff)
+            assertEquals(kept + 1, store.promisesKept)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun home_routeCardKeepsHeight_nearDestinationOrTerminal() {
         // 접힌 노선 카드는 줄이 줄어도(하차역이 바로 다음 역 · 종점 바로 앞 · 하차역 없음) 높이가 그대로

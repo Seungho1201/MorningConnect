@@ -243,6 +243,27 @@ class LogicTest {
     }
 
     @Test
+    fun partnerFar_byLostSignalOrDistance() {
+        assertFalse(SeatService.partnerFar(1_000, 1.0))      // 바로 옆
+        assertFalse(SeatService.partnerFar(10_000, null))    // 잠깐 안 보임 (화면이 꺼져 스캔이 느릴 때)
+        assertTrue(SeatService.partnerFar(16_000, null))     // 15초 넘게 신호 없음
+        assertTrue(SeatService.partnerFar(null, null))       // 오래돼 잊음
+        assertTrue(SeatService.partnerFar(1_000, 25.0))      // 20m 넘게 떨어짐
+    }
+
+    @Test
+    fun askSwap_afterPassingGiversStopOrFar() {
+        val nor = Line.indexOf("노량진")
+        val f = Line.FORWARD
+        assertNull(SeatService.askSwapTitle(Line.step(nor, -1, f), nor, f, far = false))  // 하차역 전
+        assertNull(SeatService.askSwapTitle(nor, nor, f, far = false))                    // 하차역 (지금 내리세요)
+        assertEquals("노량진을 지났어요", SeatService.askSwapTitle(Line.step(nor, 1, f), nor, f, far = false))
+        assertEquals("노량진을 지났어요", SeatService.askSwapTitle(Line.step(nor, 1, f), nor, f, far = true))
+        assertEquals("상대와 멀어졌어요", SeatService.askSwapTitle(nor, nor, f, far = true))
+        assertEquals("노량진을 지났어요", SeatService.askSwapTitle(Line.step(nor, -1, f), nor, -f, far = false))  // 소요산 방면
+    }
+
+    @Test
     fun game_inviteNotifiesOnlyTargetOnce() {
         shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = context.getSystemService(NotificationManager::class.java)

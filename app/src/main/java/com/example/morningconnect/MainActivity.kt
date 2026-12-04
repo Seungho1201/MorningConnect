@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         private const val BREATH_MS = 2200L     // 들이쉬기(또는 내쉬기) 한 번
         private const val ASK_SEAT_ON_LAUNCH = true  // 앱에 들어오면 좌석 고르기 시트 (꼭 골라야 닫힘). false 면 오른쪽 위 '자리' 버튼으로만
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
+        const val EXTRA_ASK_SWAP = "askSwap"  // 자리를 바꿨는지 묻는 알림 (값 = 제목: 하차역을 지났어요 · 상대와 멀어졌어요)
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
         // 곧 내려요를 남는 공간 안에서 이만큼 아래로. 착석 여부 버튼(48dp)을 뺀 만큼 더 내림
@@ -237,8 +238,23 @@ class MainActivity : AppCompatActivity(), PageHost {
             val h = (SeatNetwork.instance as? BleSeatNetwork)?.offers()?.firstOrNull { it.second.id == id }?.second
             if (h != null && store.handoff == null) acceptOffer(h) else toast("그 자리 알림은 이미 끝났어요")
         }
+        intent.getStringExtra(EXTRA_ASK_SWAP)?.let { t -> binding.root.post { askSwapped(t) } }
         intent.removeExtra(EXTRA_SEND_DOWN)
         intent.removeExtra(EXTRA_ACCEPT)
+        intent.removeExtra(EXTRA_ASK_SWAP)
+    }
+
+    // 연결 중 넘겨주는 사람의 하차역을 지났거나 상대가 크게 멀어짐 (블루투스 신호가 끊기거나 20m 넘게): 자리를 바꿨는지 물음.
+    // '바꿨어요'면 상대 확인 없이 여기서 교체 완료로 끝냄 (상대가 블루투스 밖이면 교체 완료를 주고받을 수 없음)
+    private fun askSwapped(title: String) {
+        if (isFinishing) return
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage("자리를 바꿨나요? 바꿨으면 교체 완료로 연결을 마칠게요.")
+            .setPositiveButton("바꿨어요") { _, _ -> finishSwap(this, h); render() }
+            .setNegativeButton("아직이에요", null)
+            .show()
     }
 
     // 원형 메뉴(400x400dp)를 남는 공간(폭·높이)에 맞게 줄임. 고정 화면이라 작은 폰에서도 스크롤 없이 다 보이게
@@ -273,6 +289,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         }
         SendDown.onMatched = { render() }
         SeatService.onPartnerChanged = { render() }
+        SeatService.onAskSwap = ::askSwapped
         tick.run()
     }
 
@@ -407,6 +424,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         (SeatNetwork.instance as? BleSeatNetwork)?.apply { onOfferGone = null; onUnread = null }
         SendDown.onMatched = null
         SeatService.onPartnerChanged = null
+        SeatService.onAskSwap = null
         ticker.removeCallbacksAndMessages(null)  // 2초마다 그리기 + 자동 '갈게요' 대기 (돌아오면 다시)
         autoAccepting = false
         // 빛 애니메이션 멈춤 (돌아오면 다시 그림)

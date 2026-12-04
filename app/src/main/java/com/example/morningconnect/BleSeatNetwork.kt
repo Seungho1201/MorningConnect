@@ -455,6 +455,9 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     override fun nearbyCount() = nearby().size
 
+    // 이 폰을 마지막으로 본 뒤 지난 시간 (ms). 못 봤거나 오래돼 잊었으면 null
+    fun seenAgo(id: Int) = seen[id]?.let { SystemClock.elapsedRealtime() - it }
+
     // 최근 몇 초 신호 세기의 중앙값으로 (몸·벽에 튀는 값 무시)
     override fun distance(device: Int): Double? {
         val now = SystemClock.elapsedRealtime()
