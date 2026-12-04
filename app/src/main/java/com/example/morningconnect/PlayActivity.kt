@@ -70,7 +70,7 @@ class PlayActivity : AppCompatActivity() {
         setScreen(b.root)
 
         b.header.set(kind.title, "") { finish() }
-        b.header.showStopsLeft(store)
+        b.header.showStopsLeft(store, R.drawable.dot_line)
         b.action.setOnClickListener { onAction() }
         b.submit.setOnClickListener { submit() }
         b.answer.setOnEditorActionListener { _, action, _ ->
@@ -133,7 +133,7 @@ class PlayActivity : AppCompatActivity() {
     // ── 기다리기 ──
 
     private fun showWaiting() {
-        board(kind.rule, R.color.white, R.color.ink, 24f)
+        board(kind.rule, R.color.white, R.color.text_main, 24f)
         b.answerRow.isVisible = false
         b.skip.isVisible = false
     }
@@ -154,7 +154,7 @@ class PlayActivity : AppCompatActivity() {
         if (me.isHost && list.size >= kind.startTarget(car)) return start(list)
 
         val inside = net.me in list
-        b.header.showStopsLeft(store)
+        b.header.showStopsLeft(store, R.drawable.dot_line)
         b.status.put("${kind.title} · ${list.size}명 기다리는 중")
         b.note.put(when {
             inside -> kind.waitingText(list.size, car)
@@ -198,7 +198,7 @@ class PlayActivity : AppCompatActivity() {
     private fun nextRound() {
         greenAt = 0L
         b.status.text = "${reactions.size + 1}/${MiniGame.REACTION_ROUNDS}번째 · 초록색이 되면 바로 누르세요"
-        board("기다리세요…", R.color.gray, R.color.ink)
+        board("기다리세요…", R.color.home_line, R.color.text_main)
         ticker.postDelayed(turnGreen, delays[reactions.size])
     }
 
@@ -220,17 +220,17 @@ class PlayActivity : AppCompatActivity() {
         when (kind) {
             MiniGame.CHOSUNG -> {
                 if (q >= questions.size) return end(score)
-                board(chosung(questions[q]), R.color.white, R.color.ink, 44f)
+                board(chosung(questions[q]), R.color.white, R.color.text_main, 44f)
                 b.status.text = "맞힌 역 ${score}개 · 초성을 보고 1호선 역 이름을 쓰세요"
                 b.answer.hint = "역 이름"
             }
             MiniGame.STATIONS -> {
-                board("${Line.at(station).name}\n다음 역은?", R.color.white, R.color.ink, 30f)
+                board("${Line.at(station).name}\n다음 역은?", R.color.white, R.color.text_main, 30f)
                 b.status.text = "${Line.dirName(dir)} · 이어 말한 역 ${score}개"
                 b.answer.hint = "다음 역 이름"
             }
             MiniGame.BASEBALL -> {
-                board(guesses.lastOrNull()?.let(::judgeText) ?: "? ? ?", R.color.white, R.color.ink, 34f)
+                board(guesses.lastOrNull()?.let(::judgeText) ?: "? ? ?", R.color.white, R.color.text_main, 34f)
                 b.status.text = "1~9 서로 다른 숫자 3개 · 자리까지 맞으면 S, 숫자만 맞으면 B"
                 b.answer.hint = "숫자 3개"
                 b.note.text = guesses.asReversed().joinToString("\n") { "$it → ${judgeText(it)}" }
@@ -305,7 +305,7 @@ class PlayActivity : AppCompatActivity() {
         b.action.isVisible = true
         b.action.isEnabled = true
         b.action.text = "다른 게임 하기"
-        b.header.showStopsLeft(store)
+        b.header.showStopsLeft(store, R.drawable.dot_line)
         render()
     }
 
@@ -318,7 +318,7 @@ class PlayActivity : AppCompatActivity() {
             .sortedWith(compareBy(kind.order) { if (it == net.me) score else finals.getValue(it) })
         board(
             (if (playing.isEmpty()) rankOf(done, net.me) else "내 기록") + "\n" + kind.scoreText(score),
-            R.color.white, R.color.ink, 30f,
+            R.color.white, R.color.text_main, 30f,
         )
         b.status.put(if (playing.isEmpty()) "결과가 나왔어요" else "${playing.size}명이 아직 푸는 중이에요")
         b.note.put(null)
@@ -362,9 +362,9 @@ class PlayActivity : AppCompatActivity() {
             if (bold) setTypeface(null, Typeface.BOLD)
             importantForAccessibility = TextView.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, lp)
-        text(left, LinearLayout.LayoutParams(44.dp, -2), true, R.color.green_text)
-        text(who, LinearLayout.LayoutParams(0, -2, 1f), true, R.color.ink)
-        text(right, LinearLayout.LayoutParams(-2, -2), false, R.color.sub)
+        text(left, LinearLayout.LayoutParams(44.dp, -2), true, R.color.line_color)
+        text(who, LinearLayout.LayoutParams(0, -2, 1f), true, R.color.text_main)
+        text(right, LinearLayout.LayoutParams(-2, -2), false, R.color.text_sub)
         b.ranks.addView(line)
     }
 
@@ -375,7 +375,7 @@ class PlayActivity : AppCompatActivity() {
         b.board.tag = bg
         b.board.text = text
         b.board.textSize = size
-        b.board.background = roundBox(getColor(bg), 24)
+        b.board.background = roundBox(getColor(bg), 20, getColor(R.color.home_line), 1)  // 홈 카드처럼 얇은 테두리
         b.board.setTextColor(getColor(fg))
     }
 

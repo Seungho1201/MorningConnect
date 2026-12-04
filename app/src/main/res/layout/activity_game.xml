@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 미니게임: 지금 열린 판 + 새 판 열기 -->
+<!-- 미니게임: 지금 열린 판 + 게임 선택(누르면 새 판). 홈처럼 밝은 바탕 · 흰 카드(얇은 테두리) · 노선색 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/home_bg"
     android:orientation="vertical">
 
     <include
@@ -21,21 +22,29 @@
             android:orientation="vertical"
             android:paddingBottom="24dp">
 
+            <!-- 연결된 상대에게 '게임해요' 알림 (상대와 연결됐을 때만). 누르는 동안 노선색 -->
             <TextView
-                android:id="@+id/intro"
+                android:id="@+id/invite"
+                style="@style/Black"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:lineBreakWordStyle="phrase"
-                android:lineSpacingMultiplier="1.2"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:paddingBottom="14dp"
-                android:textColor="@color/sub"
-                android:textSize="14sp"
-                tools:targetApi="33"
-                tools:text="같은 칸 7명과 하는 1~3분 게임이에요. 내리기 전에 끝나는 게임만 보여 드려요." />
+                android:layout_height="56dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginEnd="20dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/card_game"
+                android:drawablePadding="10dp"
+                android:gravity="center_vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="상대에게 '게임해요' 알림 보내기"
+                android:textColor="@color/game_card_text"
+                android:textSize="15sp"
+                android:visibility="gone"
+                app:drawableStartCompat="@drawable/ic_bell"
+                app:drawableTint="@color/game_card_icon" />
 
-            <!-- 지금 열린 판 -->
+            <!-- 지금 열린 판 (참가를 기다리는 판이 있을 때만) -->
             <LinearLayout
                 android:id="@+id/room"
                 android:layout_width="match_parent"
@@ -43,13 +52,14 @@
                 android:layout_marginStart="20dp"
                 android:layout_marginEnd="20dp"
                 android:accessibilityLiveRegion="polite"
-                android:background="@drawable/card_outline"
+                android:background="@drawable/card_route"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingTop="14dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="14dp">
+                android:paddingBottom="14dp"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -62,7 +72,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="지금 열린 판"
-                        android:textColor="@color/green_text"
+                        android:textColor="@color/line_color"
                         android:textSize="12sp" />
 
                     <TextView
@@ -71,6 +81,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:textColor="@color/text_main"
                         android:textSize="17sp"
                         tools:text="초성 퀴즈 · 3명 기다리는 중" />
 
@@ -79,14 +90,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:textColor="@color/sub"
+                        android:textColor="@color/text_sub"
                         android:textSize="12sp"
                         tools:text="한 명 더 오면 바로 시작해요" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/join"
-                    style="@style/Btn"
+                    style="@style/BtnLine"
                     android:layout_width="wrap_content"
                     android:layout_height="48dp"
                     android:layout_marginStart="12dp"
@@ -105,7 +116,8 @@
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="10dp"
                 android:accessibilityHeading="true"
-                android:text="새 판 열기"
+                android:text="게임 선택"
+                android:textColor="@color/text_main"
                 android:textSize="15sp" />
 
             <GridLayout
@@ -123,7 +135,7 @@
                 android:gravity="center"
                 android:padding="20dp"
                 android:text="내리기 전에 끝나는 게임이 없어요"
-                android:textColor="@color/sub"
+                android:textColor="@color/text_sub"
                 android:textSize="14sp"
                 android:visibility="gone" />
         </LinearLayout>

@@ -3,6 +3,7 @@ package com.example.morningconnect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.widget.GridLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -18,6 +19,7 @@ class GameActivity : AppCompatActivity() {
     private lateinit var binding: ActivityGameBinding
     private val cards = LinkedHashMap<MiniGame, View>()
     private var openRoom: SeatMsg.Game? = null
+    private var invitedAt = 0L  // '게임해요'를 보낸 시각 (광고하는 동안 버튼은 '보냈어요')
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -32,7 +34,7 @@ class GameActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityGameBinding.inflate(layoutInflater)
         setScreen(binding.root)
-        growFromRing(R.color.bg)
+        growFromRing(R.color.home_bg)
 
         binding.header.set("미니게임", "") { finishAfterTransition() }
         MiniGame.entries.forEach { g ->
@@ -41,8 +43,8 @@ class GameActivity : AppCompatActivity() {
                 badge.text = g.badge
                 badge.isVisible = g.badge != null
                 name.text = g.title
-                meta.text = g.meta
-                root.contentDescription = "${g.title} 새 판 열기, ${g.meta}"
+                meta.text = "${g.minutes}분"  // 인원은 안 보여 줌
+                root.contentDescription = "${g.title} 새 판 열기, ${g.minutes}분"
                 root.setOnClickListener { play { it.hostGame(g) } }
             }.root
             card.layoutParams = GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f))
@@ -51,6 +53,12 @@ class GameActivity : AppCompatActivity() {
             cards[g] = card
         }
         binding.join.setOnClickListener { openRoom?.let { r -> play { it.joinGame(r) } } }
+        binding.invite.setOnClickListener {
+            val to = partner() ?: return@setOnClickListener
+            net?.invite(to)
+            invitedAt = SystemClock.elapsedRealtime()
+            render()
+        }
     }
 
     override fun onResume() {
@@ -74,28 +82,31 @@ class GameActivity : AppCompatActivity() {
         fun fits(g: MiniGame) = minutesLeft == null || g.minutes <= minutesLeft
 
         with(binding) {
-            header.showStopsLeft(store)
-            intro.text = "같은 칸 ${car}명과 하는 1~3분 게임이에요. 내리기 전에 끝나는 게임만 보여 드려요."
+            header.showStopsLeft(store, R.drawable.dot_line)
+            // 연결된 상대에게 '게임해요' (블루투스 확장 광고가 될 때만)
+            val sent = invitedAt != 0L && SystemClock.elapsedRealtime() - invitedAt < BleSeatNetwork.INVITE_AIR_MS
+            invite.isVisible = partner() != null && n?.canTalk == true
+            invite.isEnabled = !sent
+            invite.alpha = if (sent) 0.5f else 1f
+            invite.text = if (sent) "상대에게 알림을 보냈어요" else "상대에게 '게임해요' 알림 보내기"
             cards.forEach { (g, v) -> v.isVisible = fits(g) }
             none.isVisible = cards.keys.none(::fits)
 
             // 사람이 가장 많이 모인 판 하나
             val r = n?.openRooms()?.filter { fits(MiniGame.entries[it.kind]) }?.maxByOrNull { it.players.size }
             openRoom = r
-            if (r == null) {
-                roomTitle.text = "지금 열린 판이 없어요"
-                roomSub.text = if (n == null) "블루투스를 켜야 같은 칸 사람과 할 수 있어요" else "새 판을 열면 같은 칸 사람에게 보여요"
-                join.isVisible = false
-            } else {
+            room.isVisible = r != null  // 참가를 기다리는 판이 없으면 카드째 숨김
+            if (r != null) {
                 val g = MiniGame.entries[r.kind]
                 val full = r.players.size >= g.maxPlayers
                 roomTitle.text = "${g.title} · ${r.players.size}명 기다리는 중"
                 roomSub.text = if (full) "자리가 다 찼어요" else g.waitingText(r.players.size, car + 1)
-                join.isVisible = true
                 join.isEnabled = !full
             }
         }
     }
+
+    private fun partner() = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner?.device
 
     // 판에 들어가기: 블루투스 확장 광고(채팅과 같은 방식)가 돼야 함
     private fun play(enter: (BleSeatNetwork) -> Unit) {

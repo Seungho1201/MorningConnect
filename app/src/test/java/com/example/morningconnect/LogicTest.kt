@@ -243,6 +243,23 @@ class LogicTest {
     }
 
     @Test
+    fun game_inviteNotifiesOnlyTargetOnce() {
+        shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val nm = shadowOf(manager)
+        val net = BleSeatNetwork(context)
+        net.heardInvite(SeatMsg.Invite(net.me + 1, net.me + 2, 7))  // 다른 사람에게 보낸 것
+        assertTrue(nm.allNotifications.isEmpty())
+        net.heardInvite(SeatMsg.Invite(net.me + 1, net.me, 7))
+        assertEquals("상대가 같이 게임하자고 해요", nm.allNotifications.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        manager.cancelAll()
+        net.heardInvite(SeatMsg.Invite(net.me + 1, net.me, 7))  // 같은 광고가 반복돼 들어옴
+        assertTrue(nm.allNotifications.isEmpty())
+        net.heardInvite(SeatMsg.Invite(net.me + 1, net.me, 8))  // 다시 누름
+        assertEquals(1, nm.allNotifications.size)
+    }
+
+    @Test
     fun talk_partnerQuietOnAndOff() {
         val net = BleSeatNetwork(context)
         var changed = 0

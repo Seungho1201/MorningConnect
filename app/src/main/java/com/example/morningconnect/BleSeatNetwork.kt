@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
  *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
  *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Swapped(교체 완료 누름·취소)
  *   채팅:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄 / Quiet (조용히 갈래요, 켜 둔 동안 계속)
- *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
+ *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄 / Invite ('게임해요', 연결된 상대에게 잠깐)
  */
 sealed class SeatMsg {
     abstract val from: Int   // 보낸 폰의 앱 안 번호 (블루투스 주소는 자꾸 바뀌어서 따로 둠)
@@ -61,6 +61,9 @@ sealed class SeatMsg {
 
     // 조용히 갈래요: on 인 동안 계속 광고, 끄면(on=false) 잠시 알리고 멈춤. 연결된 상대 채팅 화면이 회색으로 덮임
     data class Quiet(override val from: Int, val on: Boolean) : SeatMsg()
+
+    // 게임해요: 연결된 상대(to)에게 미니게임 하자고 잠깐 광고. id 가 새로울 때만 받는 쪽에 알림 하나
+    data class Invite(override val from: Int, val to: Int, val id: Int) : SeatMsg()
 
     // 미니게임: 내 판 상태. 방장은 players 에 참가자 목록(자기가 맨 앞), 참가자는 빈 목록으로 '들어갈게요'
     data class Game(
@@ -98,6 +101,7 @@ object SeatCodec {
     private const val GAME: Byte = 6
     private const val LEAVE: Byte = 7
     private const val QUIET: Byte = 8
+    private const val INVITE: Byte = 9
 
     fun encode(m: SeatMsg): ByteArray {
         val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
@@ -122,6 +126,7 @@ object SeatCodec {
             is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session).put(if (m.on) 1 else 0)
             is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
             is SeatMsg.Quiet -> b.put(QUIET).putInt(m.from).put(if (m.on) 1 else 0)
+            is SeatMsg.Invite -> b.put(INVITE).putInt(m.from).putInt(m.to).putInt(m.id)
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
                 // 들어가는 만큼만 (최근 것부터)
@@ -175,6 +180,7 @@ object SeatCodec {
                 SWAPPED -> SeatMsg.Swapped(from, b.int, b.get().toInt() != 0)
                 LEAVE -> SeatMsg.Leave(from, b.int)
                 QUIET -> SeatMsg.Quiet(from, b.get().toInt() != 0)
+                INVITE -> SeatMsg.Invite(from, b.int, b.int)
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
                         val seq = b.short.toInt() and 0xFFFF
@@ -365,7 +371,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
             is SeatMsg.Match -> c.session; is SeatMsg.Swapped -> c.session; is SeatMsg.Leave -> c.session
-            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game, is SeatMsg.Quiet -> return
+            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game, is SeatMsg.Quiet, is SeatMsg.Invite -> return
         }
         if (mine == session) advertise(presence())
     }
@@ -398,6 +404,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         when (msg) {
             is SeatMsg.Talk -> heard(msg)
             is SeatMsg.Quiet -> heardQuiet(msg)
+            is SeatMsg.Invite -> heardInvite(msg)
             is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
             is SeatMsg.Offer -> maybeOffer(msg)
             is SeatMsg.Match -> {
@@ -614,6 +621,17 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         }
     }
 
+    // ── 게임해요: 연결된 상대에게 미니게임 하자고 알림 ──
+
+    private val invitesSeen = HashMap<Int, Int>()  // 보낸 폰 → 마지막으로 받은 '게임해요' id (광고가 반복돼도 알림은 한 번)
+
+    fun invite(to: Int) = advertiseExt("invite", SeatMsg.Invite(me, to, SecureRandom().nextInt()), INVITE_AIR_MS)
+
+    internal fun heardInvite(m: SeatMsg.Invite) {
+        if (m.to != me || invitesSeen.put(m.from, m.id) == m.id) return
+        SeatService.notifyInvite(context, lookOf(m.from)?.nick)
+    }
+
     // ── 미니게임: 같은 칸 사람끼리 판을 열고 들어가 같은 문제를 각자 풀고 점수를 비교 ──
 
     var game: SeatMsg.Game? = null    // 내 판 (없으면 null)
@@ -659,6 +677,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         private const val TAG = "BleSeatNetwork"
         const val TALK_CHARS = 60          // 한글 60자 = 180바이트라 광고 하나에 들어감
         const val TALK_AIR_MS = 20_000L    // 말 하나를 광고하는 시간 (BALANCED 스캔이 놓치지 않을 만큼)
+        const val INVITE_AIR_MS = 20_000L  // '게임해요'를 광고하는 시간 (같은 까닭). 그동안 버튼은 '보냈어요'
         const val TALK_KEEP = 200
         const val SEEN_MS = 30_000L
         const val SIGNAL_MS = 5_000L

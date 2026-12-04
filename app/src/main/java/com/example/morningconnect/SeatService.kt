@@ -180,8 +180,10 @@ class SeatService : Service() {
         private const val CHANNEL = "seat_ding"
         private const val BG_CHANNEL = "seat_bg"
         private const val TALK_CHANNEL = "talk_ding"
+        private const val GAME_CHANNEL = "game_ding"
         private const val ONGOING_ID = 2
         private const val TALK_ID = ONGOING_ID + 3  // +1 연결 완료, +2 상대 해제
+        private const val INVITE_ID = ONGOING_ID + 4
         private const val LIVE_REFRESH_MS = 1_000L  // 같은 칸 인원·자리 알림이 바뀌었는지 보는 간격
 
         // 실시간 알림 내용. chip = 상태 표시줄 칩 글자 (7자 안쪽만 다 보임)
@@ -254,6 +256,14 @@ class SeatService : Service() {
             TALK_CHANNEL,
         )
 
+        // 연결된 상대가 미니게임 '게임해요'를 보냄. 누르면 미니게임
+        fun notifyInvite(context: Context, nick: String?) = post(
+            context, INVITE_ID, "미니게임", "${nick?.let { "${it}님이" } ?: "상대가"} 같이 게임하자고 해요",
+            activity(context, 15, Intent(context, GameActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            GAME_CHANNEL,
+        )
+
         fun clearTalk(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(TAG, TALK_ID)
 
         private fun post(
@@ -290,6 +300,7 @@ class SeatService : Service() {
                 val (name, importance) = when (id) {
                     CHANNEL -> "같은 칸 자리 알림" to NotificationManager.IMPORTANCE_HIGH
                     TALK_CHANNEL -> "채팅" to NotificationManager.IMPORTANCE_HIGH
+                    GAME_CHANNEL -> "미니게임" to NotificationManager.IMPORTANCE_HIGH
                     else -> "같은 칸 찾기 (켜져 있는 동안)" to NotificationManager.IMPORTANCE_LOW
                 }
                 context.getSystemService(NotificationManager::class.java)

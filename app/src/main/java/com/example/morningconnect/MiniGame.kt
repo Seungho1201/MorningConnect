@@ -13,9 +13,8 @@ enum class MiniGame(
     REACTION("반응속도 대결", 1, 7, true, null, R.drawable.ic_bolt, "초록색이 되면\n바로 누르세요"),
     CHOSUNG("초성 퀴즈", 2, 7, false, "ㄱㄴ", 0, "초성을 보고\n1호선 역 이름 맞히기"),
     STATIONS("역 이름 이어 말하기", 2, 7, false, null, R.drawable.ic_chain, "지금 역의\n다음 역 이어 말하기"),
-    BASEBALL("숫자 야구", 3, 2, true, "1:1", 0, "숨은 숫자 3개를\n먼저 맞히기");
+    BASEBALL("숫자 야구", 3, 2, true, "123", 0, "숨은 숫자 3개를\n먼저 맞히기");
 
-    val meta get() = "${minutes}분 · " + if (maxPlayers == 2) "2명" else "2~${maxPlayers}명"
     val limitMs get() = minutes * 60_000L
 
     // 점수 표시. FAIL = 끝내지 못함

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 미니게임 카드 아이콘: 평소 노선색, 누르는 동안(노선색 바탕) 흰색 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/white" android:state_pressed="true" />
+    <item android:color="@color/line_color" />
+</selector>

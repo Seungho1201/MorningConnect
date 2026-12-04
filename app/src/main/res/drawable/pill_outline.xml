@@ -1,3 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 흰 알약 + 검정 테두리 (채팅 빠른 답장·입력칸·버튼) -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="999dp" /><solid android:color="@color/white" /><stroke android:width="2dp" android:color="@color/ink" /></shape>

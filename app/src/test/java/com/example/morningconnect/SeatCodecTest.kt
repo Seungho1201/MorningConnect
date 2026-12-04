@@ -43,6 +43,11 @@ class SeatCodecTest {
     }
 
     @Test
+    fun invite_roundTrips() {
+        assertEquals(SeatMsg.Invite(3, 9, -12345), roundTrip(SeatMsg.Invite(3, 9, -12345)))
+    }
+
+    @Test
     fun offer_roundTrips() {
         val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line.size - 1, peer)) as SeatMsg.Offer
         assertEquals(-5, m.from)

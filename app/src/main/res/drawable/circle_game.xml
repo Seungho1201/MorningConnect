@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 미니게임 카드 아이콘 바탕: 연한 노선색 원, 누르는 동안 반투명 흰 원 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="oval"><solid android:color="#33FFFFFF" /></shape>
+    </item>
+    <item>
+        <shape android:shape="oval"><solid android:color="@color/line_soft" /></shape>
+    </item>
+</selector>

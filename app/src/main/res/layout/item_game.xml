@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 미니게임 '새 판 열기' 카드 하나 -->
+<!-- 미니게임 '게임 선택' 카드 하나 (이름 · 걸리는 시간). 누르는 동안 노선색으로 채워짐 (안쪽은 duplicateParentState 로 같이 바뀜) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
-    android:background="@drawable/card"
-    android:foreground="?attr/selectableItemBackground"
+    android:background="@drawable/card_game"
     android:orientation="vertical"
     android:padding="16dp">
 
     <FrameLayout
         android:layout_width="44dp"
         android:layout_height="44dp"
-        android:background="@drawable/pill_outline"
+        android:background="@drawable/circle_game"
+        android:duplicateParentState="true"
         android:importantForAccessibility="no">
 
         <ImageView
@@ -20,7 +21,9 @@
             android:layout_width="22dp"
             android:layout_height="22dp"
             android:layout_gravity="center"
-            android:importantForAccessibility="no" />
+            android:duplicateParentState="true"
+            android:importantForAccessibility="no"
+            app:tint="@color/game_card_icon" />
 
         <TextView
             android:id="@+id/badge"
@@ -28,7 +31,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:textColor="@color/ink"
+            android:duplicateParentState="true"
+            android:textColor="@color/game_card_icon"
             android:textSize="15sp"
             tools:text="ㄱㄴ" />
     </FrameLayout>
@@ -39,8 +43,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
+        android:duplicateParentState="true"
         android:lineBreakWordStyle="phrase"
-        android:textColor="@color/ink"
+        android:textColor="@color/game_card_text"
         android:textSize="16sp"
         tools:targetApi="33"
         tools:text="반응속도 대결" />
@@ -50,7 +55,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:textColor="@color/sub"
+        android:duplicateParentState="true"
+        android:textColor="@color/game_card_sub"
         android:textSize="12sp"
-        tools:text="1분 · 2~7명" />
+        tools:text="1분" />
 </LinearLayout>

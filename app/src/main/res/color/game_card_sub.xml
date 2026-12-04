@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 미니게임 카드 보조 글자: 누르는 동안(노선색 바탕) 연한 노선색 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/line_pale" android:state_pressed="true" />
+    <item android:color="@color/text_sub" />
+</selector>
