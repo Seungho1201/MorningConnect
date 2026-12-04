@@ -29,13 +29,13 @@ import kotlin.math.roundToInt
  *
  *   넘겨주는 사람: Presence → Offer(자리 알림) → Match(받는 사람 지정 + 인증 비밀값) → Match(confirmed)
  *   받는 사람:    Presence → Accept('갈게요') → Presence ……………………………………→ Swapped(교체 완료 누름·취소)
- *   오픈톡:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄
+ *   채팅:      Talk (최근 내 말 몇 개). 따로 확장 광고로 잠깐 내보냄 / Quiet (조용히 갈래요, 켜 둔 동안 계속)
  *   미니게임:    Game (내 판 상태). 판에 있는 동안 따로 확장 광고로 계속 내보냄
  */
 sealed class SeatMsg {
     abstract val from: Int   // 보낸 폰의 앱 안 번호 (블루투스 주소는 자꾸 바뀌어서 따로 둠)
 
-    // 평소: 나 여기 있어요 + 룩 (오픈톡 참여자 이름용)
+    // 평소: 나 여기 있어요 + 룩 (채팅 참여자 이름용)
     class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
 
     // seat: 넘겨주는 사람의 내 자리 좌석 (SeatLocation.code, 모르면 -1), tags: 소품 태그 (LookTag 비트, 지금은 0),
@@ -56,8 +56,11 @@ sealed class SeatMsg {
     // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
     data class Leave(override val from: Int, val session: Int) : SeatMsg()
 
-    // 오픈톡: (번호, 내용) 최근 것부터. 받는 쪽은 (보낸 폰, 번호)로 중복을 거름
+    // 채팅: (번호, 내용) 최근 것부터. 받는 쪽은 (보낸 폰, 번호)로 중복을 거름
     class Talk(override val from: Int, val sender: Peer, val lines: List<Pair<Int, String>>) : SeatMsg()
+
+    // 조용히 갈래요: on 인 동안 계속 광고, 끄면(on=false) 잠시 알리고 멈춤. 연결된 상대 채팅 화면이 회색으로 덮임
+    data class Quiet(override val from: Int, val on: Boolean) : SeatMsg()
 
     // 미니게임: 내 판 상태. 방장은 players 에 참가자 목록(자기가 맨 앞), 참가자는 빈 목록으로 '들어갈게요'
     data class Game(
@@ -76,7 +79,7 @@ sealed class SeatMsg {
 
 /**
  * 광고에 담는 바이트 형식. 레거시 광고(31바이트)의 제조사 데이터에 들어가도록 최대 [MAX]바이트.
- * 오픈톡·미니게임은 확장 광고(BLE 5)라 [EXT_MAX]바이트까지.
+ * 채팅·미니게임은 확장 광고(BLE 5)라 [EXT_MAX]바이트까지.
  * [MAGIC](2) + 종류(1) + 보낸 폰(4) + 종류별 내용
  */
 object SeatCodec {
@@ -94,6 +97,7 @@ object SeatCodec {
     private const val TALK: Byte = 5
     private const val GAME: Byte = 6
     private const val LEAVE: Byte = 7
+    private const val QUIET: Byte = 8
 
     fun encode(m: SeatMsg): ByteArray {
         val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
@@ -117,6 +121,7 @@ object SeatCodec {
                 .put(m.secret).put(if (m.confirmed) 1 else 0)
             is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session).put(if (m.on) 1 else 0)
             is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
+            is SeatMsg.Quiet -> b.put(QUIET).putInt(m.from).put(if (m.on) 1 else 0)
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
                 // 들어가는 만큼만 (최근 것부터)
@@ -169,6 +174,7 @@ object SeatCodec {
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
                 SWAPPED -> SeatMsg.Swapped(from, b.int, b.get().toInt() != 0)
                 LEAVE -> SeatMsg.Leave(from, b.int)
+                QUIET -> SeatMsg.Quiet(from, b.get().toInt() != 0)
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
                         val seq = b.short.toInt() and 0xFFFF
@@ -256,7 +262,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private var advCallback: AdvertiseCallback? = null
     var scanning = false  // 스캔이 살아 있음 = 같은 칸 찾는 중 (홈 '블루투스 꺼짐' 표시 기준)
         private set
-    private val looks = HashMap<Int, Look>()           // 폰 번호 → 그 사람 룩 (오픈톡 이름)
+    private val looks = HashMap<Int, Look>()           // 폰 번호 → 그 사람 룩 (채팅 이름)
     private val offers = HashMap<Int, Handoff>()       // 폰 번호 → 그 사람이 지금 넘기려는 자리
     private val signal = HashMap<Int, ArrayDeque<Pair<Long, Int>>>()  // 폰 번호 → 최근 (받은 시각, 신호 세기 dBm)
 
@@ -300,7 +306,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             // 화면이 꺼져도 스캔하려면 필터가 있어야 함. BALANCED: 4초마다 1초씩 (지연 최대 약 4초)
             val settings = ScanSettings.Builder()
                 .setScanMode(if (fastScan) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED)
-                .apply { if (Build.VERSION.SDK_INT >= 26 && a.isLeExtendedAdvertisingSupported) setLegacy(false) }  // 오픈톡 확장 광고도 받기
+                .apply { if (Build.VERSION.SDK_INT >= 26 && a.isLeExtendedAdvertisingSupported) setLegacy(false) }  // 채팅 확장 광고도 받기
                 .build()
             scanner.startScan(listOf(filter), settings, scanCallback)
             scanning = true
@@ -322,6 +328,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         signal.clear()
         talk.clear()
         unreadTalk = false
+        quietSeen.clear()
         game = null
         games.clear()
         scanning = false
@@ -358,7 +365,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
             is SeatMsg.Match -> c.session; is SeatMsg.Swapped -> c.session; is SeatMsg.Leave -> c.session
-            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game -> return
+            is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game, is SeatMsg.Quiet -> return
         }
         if (mine == session) advertise(presence())
     }
@@ -390,6 +397,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         listeners.toList().forEach { it(msg) }
         when (msg) {
             is SeatMsg.Talk -> heard(msg)
+            is SeatMsg.Quiet -> heardQuiet(msg)
             is SeatMsg.Game -> { games[msg.from] = msg to SystemClock.elapsedRealtime(); refreshRoom() }
             is SeatMsg.Offer -> maybeOffer(msg)
             is SeatMsg.Match -> {
@@ -489,6 +497,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     override fun leave(handoff: Handoff) {
         val session = SeatCodec.session(handoff)
+        quiet = false  // 연결이 끝나면 조용히 갈래요도 끔 (다음 연결에 남지 않게)
         advertise(SeatMsg.Leave(me, session))
         main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
     }
@@ -497,7 +506,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     override fun swapped(handoff: Handoff, done: Boolean) {
         val session = SeatCodec.session(handoff)
         advertise(SeatMsg.Swapped(me, session))
-        if (done) main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)
+        if (done) { quiet = false; main.postDelayed({ idle(session) }, LEAVE_LINGER_MS) }
     }
 
     // 다시 눌러 취소: 상대가 받을 만큼 잠시 알리고 평소 광고로. 그사이 다시 누르면(광고가 바뀜) 그대로 둠
@@ -507,20 +516,20 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         main.postDelayed({ if (current === msg) idle(msg.session) }, LEAVE_LINGER_MS)
     }
 
-    // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──
+    // ── 채팅: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──
 
     class TalkLine(val from: Int, val look: Look, val text: String, val at: Long = System.currentTimeMillis())  // at = 이 폰이 보내거나 받은 시각
 
     val talk = mutableListOf<TalkLine>()       // 지금 칸에서 오간 말 (from == me 면 내 말)
     val blocked = HashSet<Int>()               // 신고한 사람 (이 폰에서만 가림)
-    var onTalk: ((TalkLine) -> Unit)? = null   // 오픈톡 화면이 열려 있을 때
-    var unreadTalk = false                     // 오픈톡 화면을 안 보는 사이 남이 말함 (홈 링의 오픈톡에 빨간 점)
+    var onTalk: ((TalkLine) -> Unit)? = null   // 채팅 화면이 열려 있을 때
+    var unreadTalk = false                     // 채팅 화면을 안 보는 사이 남이 말함 (홈 링의 채팅에 빨간 점)
     var onUnread: (() -> Unit)? = null         // 홈이 떠 있을 때 (빨간 점을 바로 띄움)
     private val talkSeen = HashSet<Long>()
     private var talkSeq = 0
     private val myLines = ArrayDeque<Triple<Int, String, Long>>()  // 최근 내 말 (번호, 내용, 보낸 시각), 최근 것부터
 
-    // 확장 광고(BLE 5)를 못 하는 폰은 오픈톡 불가
+    // 확장 광고(BLE 5)를 못 하는 폰은 채팅 불가
     val canTalk get() = Build.VERSION.SDK_INT >= 26 && adapter?.isLeExtendedAdvertisingSupported == true
 
     fun lookOf(id: Int) = looks[id]
@@ -570,6 +579,27 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         m.lines.asReversed().forEach { (seq, text) ->  // 오래된 것부터
             if (talkSeen.add((m.from.toLong() shl 16) or seq.toLong())) addLine(TalkLine(m.from, m.sender.look, text))
         }
+    }
+
+    // ── 조용히 갈래요: 켠 사람은 계속 알리고, 연결된 상대의 채팅 화면은 회색으로 덮임 ──
+
+    // 내가 조용히 갈래요를 켬: 켜 둔 동안 계속 광고, 끄면 상대가 받을 만큼만 잠시 '껐어요'를 알림
+    var quiet = false
+        set(value) {
+            if (field == value) return
+            field = value
+            advertiseExt("quiet", SeatMsg.Quiet(me, value), if (value) 0 else LEAVE_LINGER_MS)
+        }
+    private val quietSeen = HashMap<Int, Long>()  // 조용히 갈래요를 켠 사람 → 마지막으로 본 시각
+    var onQuiet: (() -> Unit)? = null              // 채팅 화면이 열려 있을 때 (덮개를 바로)
+
+    // 이 사람이 조용히 갈래요를 켬 (한동안 광고가 안 보이면 끈 것으로)
+    fun isQuiet(id: Int) = quietSeen[id]?.let { SystemClock.elapsedRealtime() - it < ROOM_MS } == true
+
+    internal fun heardQuiet(m: SeatMsg.Quiet) {
+        val was = isQuiet(m.from)
+        if (m.on) quietSeen[m.from] = SystemClock.elapsedRealtime() else quietSeen.remove(m.from)
+        if (was != m.on) onQuiet?.invoke()
     }
 
     private fun addLine(line: TalkLine) {

@@ -171,7 +171,7 @@ class LookPage : Fragment(R.layout.activity_look) {
         else { setColor(Color.TRANSPARENT); setStroke(2.dp, ctx.getColor(R.color.strip_border), 4.dp.toFloat(), 3.dp.toFloat()) }
     }
 
-    // 저장: 색상 띠 + 아바타 모델의 색(오픈톡 이름 등) + 내 자리 (좌석을 비웠으면 지움)
+    // 저장: 색상 띠 + 아바타 모델의 색(채팅 이름 등) + 내 자리 (좌석을 비웠으면 지움)
     private fun save() {
         val store = ctx.store
         val stamped = look.copy(updatedAt = System.currentTimeMillis())

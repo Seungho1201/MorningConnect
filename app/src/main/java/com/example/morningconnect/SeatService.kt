@@ -124,7 +124,7 @@ class SeatService : Service() {
     private fun ongoing(live: Live = now()): Notification {
         shownLive = live
         val n = NotificationCompat.Builder(this, channel(this, BG_CHANNEL))
-            .setSmallIcon(R.drawable.ic_bluetooth)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(live.title)
             .setContentText(live.text)
             .setOngoing(true)
@@ -155,8 +155,9 @@ class SeatService : Service() {
         val h = Handoff.fromJson(store.handoff) ?: return
         if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from) return
         store.handoff = null
+        (SeatNetwork.instance as? BleSeatNetwork)?.quiet = false  // 조용히 갈래요도 이 연결과 함께 끝
         onPartnerChanged?.let { it(); return }
-        // 앱의 다른 화면(오픈톡·미니게임 등)이 떠 있으면 그 화면들을 닫고 원래 홈으로
+        // 앱의 다른 화면(채팅·미니게임 등)이 떠 있으면 그 화면들을 닫고 원래 홈으로
         if (App.visible > 0) startActivity(home(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         post(this, ONGOING_ID + 2, "상대가 연결을 해제했어요", "자리 인계가 취소됐어요", activity(this, 13, home(this)))
     }
@@ -244,26 +245,26 @@ class SeatService : Service() {
             activity(context, 12, home(context)),
         )
 
-        // 오픈톡 화면이 닫혀 있을 때 같은 칸 사람이 말하면 (마지막 말로 바꿔 띄움). 누르면 오픈톡
+        // 채팅 화면이 닫혀 있을 때 같은 칸 사람이 말하면 (마지막 말로 바꿔 띄움). 누르면 채팅
         fun notifyTalk(context: Context, line: BleSeatNetwork.TalkLine) = post(
-            context, TALK_ID, "오픈톡 · ${line.look.nick}",
+            context, TALK_ID, "채팅 · ${line.look.nick}",
             if (isRude(line.text)) "부적절한 표현이 있어 가려진 메시지예요" else line.text,
             activity(context, 14, Intent(context, TalkActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)),
-            TALK_CHANNEL, R.drawable.ic_chat,
+            TALK_CHANNEL,
         )
 
         fun clearTalk(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(TAG, TALK_ID)
 
         private fun post(
             context: Context, id: Int, title: String, text: String, open: PendingIntent,
-            channelId: String = CHANNEL, icon: Int = R.drawable.ic_bluetooth,
+            channelId: String = CHANNEL,
         ) {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
             val n = NotificationCompat.Builder(context, channel(context, channelId))
-                .setSmallIcon(icon)
+                .setSmallIcon(R.drawable.ic_notify)  // 알림 아이콘 = 앱 로고 (흰 실루엣)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -288,7 +289,7 @@ class SeatService : Service() {
             if (Build.VERSION.SDK_INT >= 26) {
                 val (name, importance) = when (id) {
                     CHANNEL -> "같은 칸 자리 알림" to NotificationManager.IMPORTANCE_HIGH
-                    TALK_CHANNEL -> "오픈톡" to NotificationManager.IMPORTANCE_HIGH
+                    TALK_CHANNEL -> "채팅" to NotificationManager.IMPORTANCE_HIGH
                     else -> "같은 칸 찾기 (켜져 있는 동안)" to NotificationManager.IMPORTANCE_LOW
                 }
                 context.getSystemService(NotificationManager::class.java)

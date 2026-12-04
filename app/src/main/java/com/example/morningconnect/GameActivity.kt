@@ -97,7 +97,7 @@ class GameActivity : AppCompatActivity() {
         }
     }
 
-    // 판에 들어가기: 블루투스 확장 광고(오픈톡과 같은 방식)가 돼야 함
+    // 판에 들어가기: 블루투스 확장 광고(채팅과 같은 방식)가 돼야 함
     private fun play(enter: (BleSeatNetwork) -> Unit) {
         val n = net
         when {

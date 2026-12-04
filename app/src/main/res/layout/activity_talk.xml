@@ -1,24 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오픈톡: 같은 칸 대화방 (대화 + 입력 줄). 홈과 같은 밝은 바탕 · 노선색, 말풍선·입력 줄은 카카오톡처럼 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 채팅: 같은 칸 대화방 (대화 + 입력 줄). 홈과 같은 밝은 바탕 · 노선색, 말풍선·입력 줄은 카카오톡처럼.
+     입력 줄 왼쪽 위에 '조용히 갈래요' 떠 있는 버튼, 연결된 상대가 조용히 갈래요를 켜면 헤더 아래 전체에 회색 덮개 (버튼은 덮개 위) -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/home_bg"
-    android:orientation="vertical">
+    android:background="@color/home_bg">
 
     <include
         android:id="@+id/header"
-        layout="@layout/view_header" />
-
+        layout="@layout/view_header"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        app:layout_constraintBottom_toTopOf="@id/hint"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/header">
 
+        <!-- 아래 여백: 맨 아래 말이 떠 있는 버튼에 가리지 않게 -->
         <LinearLayout
             android:id="@+id/lines"
             android:layout_width="match_parent"
@@ -28,27 +35,35 @@
             android:paddingStart="12dp"
             android:paddingTop="4dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="12dp" />
+            android:paddingBottom="64dp" />
     </androidx.core.widget.NestedScrollView>
 
     <TextView
-        android:layout_width="match_parent"
+        android:id="@+id/hint"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginBottom="8dp"
         android:gravity="center"
         android:text="메시지를 길게 누르면 신고할 수 있어요"
         android:textColor="@color/text_sub"
-        android:textSize="12sp" />
+        android:textSize="12sp"
+        app:layout_constraintBottom_toTopOf="@id/divider"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <!-- 입력 줄: 화면 맨 아래까지 흰 줄 (내비게이션바·키보드 높이는 TalkActivity 가 아래 여백으로) -->
     <View
-        android:layout_width="match_parent"
+        android:id="@+id/divider"
+        android:layout_width="0dp"
         android:layout_height="1dp"
-        android:background="@color/home_line" />
+        android:background="@color/home_line"
+        app:layout_constraintBottom_toTopOf="@id/inputBar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
     <LinearLayout
         android:id="@+id/inputBar"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@color/white"
         android:gravity="center_vertical"
@@ -56,7 +71,10 @@
         android:paddingStart="12dp"
         android:paddingTop="8dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="8dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
 
         <EditText
             android:id="@+id/input"
@@ -91,4 +109,43 @@
             android:src="@drawable/ic_send"
             app:tint="@color/send_talk_icon" />
     </LinearLayout>
-</LinearLayout>
+
+    <!-- 연결된 상대가 '조용히 갈래요'를 켬: 대화·입력을 덮고 터치도 막음 -->
+    <TextView
+        android:id="@+id/cover"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#B3707780"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:padding="24dp"
+        android:text="상대가 지금은 채팅을 원하지 않아요"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/header" />
+
+    <!-- 조용히 갈래요 (켜면 검정 '채팅 다시 하기'). elevation 으로 덮개보다 위 -->
+    <TextView
+        android:id="@+id/quiet"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/pill"
+        android:elevation="4dp"
+        android:gravity="center"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:text="조용히 갈래요"
+        android:textColor="@color/ink"
+        android:textSize="14sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/hint"
+        app:layout_constraintStart_toStartOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>

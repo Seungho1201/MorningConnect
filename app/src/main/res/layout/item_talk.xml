@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오픈톡: 다른 사람 말 (카카오톡처럼 둥근 네모 프로필 + 이름 + 말풍선 + 옆에 시각).
+<!-- 채팅: 다른 사람 말 (카카오톡처럼 둥근 네모 프로필 + 이름 + 말풍선 + 옆에 시각).
      같은 사람이 같은 분에 이어 말하면 프로필·이름·꼬리는 첫 말에만, 시각은 마지막 말에만 (TalkActivity.add). 길게 누르면 신고 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"

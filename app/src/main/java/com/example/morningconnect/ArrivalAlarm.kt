@@ -89,7 +89,7 @@ object ArrivalAlarm {
         )
         val text = if (stopsLeft == 0) "지금 내리세요" else "${stopsLeft}정거장 남았어요 · 약 ${TrainClock.minutesFor(stopsLeft)}분"
         val builder = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_bolt)
+            .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle("곧 ${stationName}역이에요")
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

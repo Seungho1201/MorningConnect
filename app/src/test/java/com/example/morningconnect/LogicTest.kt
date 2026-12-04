@@ -230,9 +230,9 @@ class LogicTest {
         App.visible = 0  // 앱 밖 (다른 테스트가 띄운 화면이 남아 있을 수 있음)
         net.heard(other)
         assertEquals("안녕하세요", text())
-        assertTrue(net.unreadTalk)  // 홈 링의 오픈톡 빨간 점
+        assertTrue(net.unreadTalk)  // 홈 링의 채팅 빨간 점
 
-        net.onTalk = {}  // 오픈톡 화면이 열려 있으면 알림 대신 화면에
+        net.onTalk = {}  // 채팅 화면이 열려 있으면 알림 대신 화면에
         net.heard(SeatMsg.Talk(other.from, other.sender, listOf(2 to "또 왔어요")))
         assertEquals("안녕하세요", text())
 
@@ -240,5 +240,19 @@ class LogicTest {
         net.blocked += other.from  // 신고한 사람 말은 알리지 않음
         net.heard(SeatMsg.Talk(other.from, other.sender, listOf(3 to "신고됨")))
         assertEquals("안녕하세요", text())
+    }
+
+    @Test
+    fun talk_partnerQuietOnAndOff() {
+        val net = BleSeatNetwork(context)
+        var changed = 0
+        net.onQuiet = { changed++ }
+        net.heardQuiet(SeatMsg.Quiet(5, true))
+        net.heardQuiet(SeatMsg.Quiet(5, true))  // 광고가 반복돼 여러 번 와도 화면은 한 번만
+        assertTrue(net.isQuiet(5))
+        assertFalse(net.isQuiet(6))
+        net.heardQuiet(SeatMsg.Quiet(5, false))
+        assertFalse(net.isQuiet(5))
+        assertEquals(2, changed)
     }
 }

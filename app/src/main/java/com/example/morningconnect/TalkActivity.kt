@@ -31,7 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * 오픈톡: 블루투스로 연결된 같은 칸 사람끼리만 대화.
+ * 채팅: 블루투스로 연결된 같은 칸 사람끼리만 대화.
  * 서버 없이 [BleSeatNetwork] 광고로 주고받아서, 칸을 벗어나면 자연히 안 들리고 앱을 끄면 대화가 사라진다.
  */
 class TalkActivity : AppCompatActivity() {
@@ -66,8 +66,9 @@ class TalkActivity : AppCompatActivity() {
         growFromRing(R.color.home_bg)
 
         with(binding) {
-            header.set("오픈톡", "") { finishAfterTransition() }
+            header.set("채팅", "") { finishAfterTransition() }
             send.setOnClickListener { say(input.text.toString()) }
+            quiet.setOnClickListener { net?.let { it.quiet = !it.quiet; render() } }
             input.doAfterTextChanged { updateSend() }
             // 키보드가 올라와 대화 칸이 줄면 아래(새 말)가 그대로 보이게
             scroll.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
@@ -89,6 +90,7 @@ class TalkActivity : AppCompatActivity() {
     override fun onPause() {
         ticker.removeCallbacks(tick)
         net?.onTalk = null
+        net?.onQuiet = null
         net = null  // 돌아오면 그사이 온 말까지 다시 그림
         super.onPause()
     }
@@ -98,8 +100,10 @@ class TalkActivity : AppCompatActivity() {
         val n = SeatNetwork.instance as? BleSeatNetwork
         if (n !== net) {
             net?.onTalk = null
+            net?.onQuiet = null
             net = n
             n?.onTalk = ::add
+            n?.onQuiet = ::render  // 상대가 조용히 갈래요를 켜고 끄면 덮개를 바로
             present = null
             showAll()
         }
@@ -115,11 +119,21 @@ class TalkActivity : AppCompatActivity() {
             }
             present = nearby
 
+            // 연결된 상대가 조용히 갈래요를 켰으면 회색 덮개 (내 조용히 갈래요 버튼은 덮개 위라 그대로 누를 수 있음)
+            val partner = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner?.device
+            val partnerQuiet = partner != null && n?.isQuiet(partner) == true
+            cover.isVisible = partnerQuiet
+            quiet.isVisible = n?.canTalk == true
+            quiet.pillOn(n?.quiet == true)
+            quiet.text = if (n?.quiet == true) "채팅 다시 하기" else "조용히 갈래요"
+
             // 연결된 사람이 있을 때만 말할 수 있음
             val why = when {
                 n == null -> "블루투스를 켜야 대화할 수 있어요"
-                !n.canTalk -> "이 폰은 오픈톡을 지원하지 않아요"
+                !n.canTalk -> "이 폰은 채팅을 지원하지 않아요"
                 nearby.isEmpty() -> "같은 칸에 연결된 사람이 없어요"
+                n.quiet -> "조용히 가는 중이에요"
+                partnerQuiet -> "상대가 지금은 채팅을 원하지 않아요"
                 else -> null
             }
             input.isEnabled = why == null

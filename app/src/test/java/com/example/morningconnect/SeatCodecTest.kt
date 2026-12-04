@@ -37,6 +37,12 @@ class SeatCodecTest {
     }
 
     @Test
+    fun quiet_roundTrips() {
+        assertEquals(SeatMsg.Quiet(3, true), roundTrip(SeatMsg.Quiet(3, true)))
+        assertEquals(SeatMsg.Quiet(3, false), roundTrip(SeatMsg.Quiet(3, false)))
+    }
+
+    @Test
     fun offer_roundTrips() {
         val m = roundTrip(SeatMsg.Offer(-5, 0x7abc0123, Line.size - 1, peer)) as SeatMsg.Offer
         assertEquals(-5, m.from)

@@ -53,7 +53,7 @@ data class Look(val items: Map<String, Item>) {
         return parts.joinToString(" · ") { it.label() }
     }
 
-    // 오픈톡·미니게임에서 부르는 이름: 상의 ("남색 코트")
+    // 채팅·미니게임에서 부르는 이름: 상의 ("남색 코트")
     val nick get() = get("상의").label()
 
     fun toJson() = JSONObject().apply {

@@ -147,7 +147,7 @@ class MainActivity : AppCompatActivity(), PageHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setExitSharedElementCallback(MaterialContainerTransformSharedElementCallback())  // 링 버튼 → 오픈톡 · 미니게임 화면
+        setExitSharedElementCallback(MaterialContainerTransformSharedElementCallback())  // 링 버튼 → 채팅 · 미니게임 화면
         window.sharedElementsUseOverlay = false
         binding = ActivityMainBinding.inflate(layoutInflater)
         // 뉴스 · 홈 · 오늘의 룩을 옆으로 나란히 (손가락을 따라 밀려 넘어감, placePages)
@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             FragmentContainerView(this).apply { id = R.id.pageLook })
         val strip = FrameLayout(this).apply { pages.forEach { addView(it, FrameLayout.LayoutParams(-1, -1)) } }
         setScreen(strip, binding.root)
-        // 테마 기본 공유 요소 나가기 전환(약 0.25초)이 끝나야 오픈톡이 커지기 시작해서 끔 (setContentView 뒤에 해야 테마 값을 덮어씀)
+        // 테마 기본 공유 요소 나가기 전환(약 0.25초)이 끝나야 채팅이 커지기 시작해서 끔 (setContentView 뒤에 해야 테마 값을 덮어씀)
         window.sharedElementExitTransition = null
         if (savedInstanceState == null) supportFragmentManager.beginTransaction()
             .add(R.id.pageNews, NewsPage()).add(R.id.pageLook, LookPage()).commitNow()
@@ -193,8 +193,8 @@ class MainActivity : AppCompatActivity(), PageHost {
             news.setOnClickListener { goTo(NEWS) }
             navNews.setOnClickListener { goTo(NEWS) }
             navSeat.setOnClickListener { askSeatSpot { render() } }  // 내 좌석 확인 · 바꾸기
-            // 오픈톡 · 미니게임: 버튼이 스프링으로 커지며 그 화면이 됨 (growFromRing)
-            talk.setOnClickListener { nearbyOnly("오픈톡", "대화할") { openFromRing<TalkActivity>(talk) } }
+            // 채팅 · 미니게임: 버튼이 스프링으로 커지며 그 화면이 됨 (growFromRing)
+            talk.setOnClickListener { nearbyOnly("채팅", "대화할") { openFromRing<TalkActivity>(talk) } }
             game.setOnClickListener { nearbyOnly("미니게임", "게임할") { openFromRing<GameActivity>(game) } }
             my.setOnClickListener { open<MyActivity>() }
             // 마이 페이지로 가는 메뉴는 임시로 숨김 (이 줄만 지우면 다시 보임)
@@ -269,7 +269,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         SeatService.onOfferInApp = { render() }  // 홈이 떠 있으면 알림 대신 링 위에 바로 띄움
         (SeatNetwork.instance as? BleSeatNetwork)?.apply {
             onOfferGone = { render() }  // 취소되면 바로 사라지게
-            onUnread = { render() }  // 새 오픈톡 말: 링의 오픈톡에 바로 빨간 점
+            onUnread = { render() }  // 새 채팅 말: 링의 채팅에 바로 빨간 점
         }
         SendDown.onMatched = { render() }
         SeatService.onPartnerChanged = { render() }
@@ -608,10 +608,10 @@ class MainActivity : AppCompatActivity(), PageHost {
         // 내가 누르면 초록. 상대도 누르면 연결이 끝나 링이 닫힘
         swap.setBackgroundResource(if (matched.swapped) R.drawable.circle_menu_done else R.drawable.circle_menu)
         swap.contentDescription = if (matched.swapped) "교체 완료 누름. 상대도 누르면 연결이 끝나요. 다시 누르면 취소" else "교체 완료. 둘 다 누르면 연결이 끝나요"
-        // 오픈톡을 안 보는 사이 같은 칸 사람이 말했으면 빨간 점 (오픈톡을 열면 사라짐)
+        // 채팅을 안 보는 사이 같은 칸 사람이 말했으면 빨간 점 (채팅을 열면 사라짐)
         val unread = (SeatNetwork.instance as? BleSeatNetwork)?.unreadTalk == true
         talk.setBackgroundResource(if (unread) R.drawable.circle_menu_dot else R.drawable.circle_menu)
-        talk.contentDescription = if (unread) "오픈톡, 새 메시지" else "오픈톡"
+        talk.contentDescription = if (unread) "채팅, 새 메시지" else "채팅"
     }
 
     // 가운데 버튼: 누르는 동안 10% 작게(눌리는 느낌). 연결됐을 때 3초 누르면 연결 해제 (둘레에 진행바), 짧게 누르면 그대로 클릭
@@ -1154,7 +1154,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             .show()
     }
 
-    // 오픈톡·미니게임은 블루투스로 연결된 같은 칸 사람끼리만
+    // 채팅·미니게임은 블루투스로 연결된 같은 칸 사람끼리만
     private fun nearbyOnly(name: String, verb: String, go: () -> Unit) {
         when {
             SeatService.running -> go()

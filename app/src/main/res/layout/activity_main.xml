@@ -135,7 +135,7 @@
                 android:visibility="invisible" />
         </FrameLayout>
 
-        <!-- '곧 내려요' (둘레에 같은 칸 사람의 자리 알림 프로필). 연결되면 둘레에 링 메뉴 6개 (상대 룩 · 오픈톡 · 미니게임 · 오늘의 룩 · 교체 완료 · 뉴스) -->
+        <!-- '곧 내려요' (둘레에 같은 칸 사람의 자리 알림 프로필). 연결되면 둘레에 링 메뉴 6개 (상대 룩 · 채팅 · 미니게임 · 오늘의 룩 · 교체 완료 · 뉴스) -->
         <!-- 좁은 화면에서는 코드에서 메뉴를 비율대로 줄이고 이 틀의 높이도 맞춤 -->
         <FrameLayout
             android:id="@+id/menuBox"
@@ -291,7 +291,7 @@
                 android:layout_height="84dp"
                 android:background="@drawable/circle_menu"
                 android:clickable="true"
-                android:contentDescription="오픈톡"
+                android:contentDescription="채팅"
                 android:focusable="true"
                 android:foreground="?attr/selectableItemBackgroundBorderless"
                 android:gravity="center"
@@ -321,7 +321,7 @@
                     app:autoSizeMaxTextSize="13sp"
                     app:autoSizeMinTextSize="9sp"
                     app:autoSizeTextType="uniform"
-                    android:text="오픈톡"
+                    android:text="채팅"
                     android:textColor="@color/ink"
                     android:textSize="13sp" />
             </LinearLayout>

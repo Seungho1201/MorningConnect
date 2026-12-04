@@ -71,7 +71,7 @@ enum class LookTag(val label: String) {
 
 /**
  * 한 줄 룩: 상의·하의 색과 종류 + 태그. 색 번호는 [CLOTH_COLORS], 종류는 [LookCatalog] 의 상의·하의를 그대로 씀.
- * 상의·하의는 오늘의 룩([Look])에도 같이 저장해서, 오픈톡 이름("남색 코트")·블루투스 인상착의와 맞춤.
+ * 상의·하의는 오늘의 룩([Look])에도 같이 저장해서, 채팅 이름("남색 코트")·블루투스 인상착의와 맞춤.
  */
 data class LookSummary(
     val topColor: Int, val topType: String,
