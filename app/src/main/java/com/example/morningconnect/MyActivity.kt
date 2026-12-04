@@ -167,11 +167,11 @@ class MyActivity : AppCompatActivity() {
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(context).apply { text = e.label; textSize = 15f })
-                    addView(TextView(context).apply { text = fmt.format(Date(e.at)); textSize = 12f; setTextColor(getColor(R.color.sub)) })
+                    addView(TextView(context).apply { text = fmt.format(Date(e.at)); textSize = 12f; setTextColor(getColor(R.color.text_sub)) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(TextView(context).apply {
                     text = e.amount.points(sign = true); textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD)
-                    setTextColor(getColor(if (e.amount > 0) R.color.green_text else R.color.ink))
+                    setTextColor(getColor(if (e.amount > 0) R.color.line_color else R.color.text_main))  // 알림 창이라 홈 색
                 })
             })
         }

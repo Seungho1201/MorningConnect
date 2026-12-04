@@ -26,7 +26,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:text="고른 분야만 뉴스 화면에 보여 줘요 · 나중에 바꿀 수 있어요"
-        android:textColor="@color/sub"
+        android:textColor="@color/text_sub"
         android:textSize="14sp" />
 
     <GridLayout

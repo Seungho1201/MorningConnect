@@ -105,6 +105,35 @@ class FlowTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun home_routeCardKeepsHeight_nearDestinationOrTerminal() {
+        // 접힌 노선 카드는 줄이 줄어도(하차역이 바로 다음 역 · 종점 바로 앞 · 하차역 없음) 높이가 그대로
+        var rows = 0
+        fun height(): Int {
+            var h = 0
+            ActivityScenario.launch(MainActivity::class.java).use {
+                it.onActivity { a ->
+                    idle(1)
+                    h = a.findViewById<android.view.View>(R.id.pickerScroll).height
+                    rows = a.findViewById<android.widget.LinearLayout>(R.id.picker).childCount
+                }
+            }
+            return h
+        }
+        val now = System.currentTimeMillis()
+        val full = height()  // 하차역이 4정거장 뒤: 지난 역 · 지금 역 · 다음 두 역 · 하차역
+        assertTrue(full > 0)
+        val next = Line.step(store.clock.current(), 1, Line.FORWARD)
+        store.destination = Destination(next, 2, store.clock.arrivalAt(next, now))
+        assertEquals(full, height())
+        assertEquals(5, rows)  // 지난 역 · 지금 역 · 하차역 + 남는 두 줄에 하차역 다음 역(흐린 회색)
+        store.destination = null
+        assertEquals(full, height())
+        store.clock = TrainClock(Line.size - 2, now, Line.FORWARD)  // 종점 바로 앞
+        assertEquals(full, height())
+    }
+
+    @Test
     fun home_withoutDestination_picksStopInCard() {
         store.destination = null
         ActivityScenario.launch(MainActivity::class.java).onActivity { a ->

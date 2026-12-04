@@ -11,6 +11,26 @@
         <item name="android:textColorSecondary">@color/sub</item>
         <item name="android:textColorHint">@color/hint</item>
         <item name="materialSwitchStyle">@style/Toggle</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.Dialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.App.BottomSheet</item>
+    </style>
+
+    <!-- 떠 있는 창(알림 창 · 아래 시트): 홈처럼 흰 바탕 · 노선색 버튼 · 홈 글자색 -->
+    <style name="ThemeOverlay.App.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/line_color</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorSurfaceContainerHigh">@color/white</item>
+        <item name="elevationOverlayEnabled">false</item>  <!-- 바탕에 노선색이 비치지 않게 (순수 흰색) -->
+        <item name="colorOnSurface">@color/text_main</item>
+        <item name="colorOnSurfaceVariant">@color/text_sub2</item>
+    </style>
+
+    <style name="ThemeOverlay.App.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="colorPrimary">@color/line_color</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorSurfaceContainerLow">@color/white</item>
+        <item name="elevationOverlayEnabled">false</item>  <!-- 바탕에 노선색이 비치지 않게 (순수 흰색) -->
+        <item name="colorOnSurface">@color/text_main</item>
     </style>
 
     <!-- 받는 화면: 어두운 바탕 -->

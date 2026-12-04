@@ -899,7 +899,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         // 튕김 있는 스프링: 펼칠 땐 조금 더 내려갔다, 접을 땐 조금 더 줄었다 제자리로
         .apply { SpringInterpolator(BOARD_MS, Spring.BOUNCY).let { setInterpolator(it).setDuration(it.totalMs) } })
 
-    private enum class Row { PAST, NOW, NEXT, DEST, SET }
+    private enum class Row { PAST, NOW, NEXT, DEST, SET, AFTER }  // AFTER = 하차역 다음 역 (흐린 회색)
 
     /**
      * 노선 카드 줄을 채움 (A안): 지난 역 · 지금 역 · 다음 두 역 · 하차역.
@@ -949,8 +949,18 @@ class MainActivity : AppCompatActivity(), PageHost {
             }
             if (dest == null) setRow()
         }
+        if (dest != null && left != null && left <= shownNext) afterRows(dest, dir, left)
         sizeScroll()
         pickerScroll.post { placeTrain() }
+    }
+
+    // 하차역이 가까워 줄이 남으면 그 자리에 하차역 다음 역들을 흐린 회색으로 (카드 높이는 그대로, 종점까지만)
+    private fun afterRows(dest: Int, dir: Int, left: Int) = with(binding) {
+        val used = (0 until picker.childCount).sumOf { picker.getChildAt(it).layoutParams.height }
+        val n = minOf((foldedDp().dp - used) / NEXT_ROW_DP.dp, Line.ahead(dest, dir))
+        if (n <= 0) return@with
+        picker.getChildAt(picker.childCount - 1).findViewById<RouteRail>(R.id.rail).apply { bottom = RouteRail.Seg.SOLID; dimBottom = true }
+        for (k in 1..n) stopRow(Row.AFTER, Line.step(dest, k, dir), left + k, bottom = if (k < n) RouteRail.Seg.SOLID else RouteRail.Seg.NONE)
     }
 
     private fun addRow(heightDp: Int) = ItemRouteBinding.inflate(layoutInflater, binding.picker, true).also {
@@ -989,6 +999,12 @@ class MainActivity : AppCompatActivity(), PageHost {
                     r.right.text = "내릴 역"; r.right.setTextColor(getColor(R.color.dest_text)); r.right.typeface = font(700)
                 }
             }
+            Row.AFTER -> {
+                r.rail.mark = RouteRail.Mark.NEXT
+                r.rail.dim = true
+                r.name.textSize = 15f; r.name.typeface = font(600); r.name.setTextColor(getColor(R.color.route_after))
+                r.right.text = "${i}정거장"; r.right.setTextColor(getColor(R.color.route_after))
+            }
             Row.DEST -> {
                 r.rail.mark = RouteRail.Mark.DEST
                 r.name.textSize = 20f; r.name.typeface = font(800)
@@ -1017,9 +1033,9 @@ class MainActivity : AppCompatActivity(), PageHost {
         r.root.setOnLongClickListener { askSetCurrent(station); true }
     }
 
-    // 하차역을 아직 안 정했을 때 마지막 줄
+    // 하차역을 아직 안 정했을 때 마지막 줄 (하차역 줄과 같은 높이라 하차역을 정해도 카드 크기가 그대로)
     private fun setRow() {
-        val r = addRow(NEXT_ROW_DP)
+        val r = addRow(if (compact >= 2) COMPACT_ROW_DP else DEST_ROW_DP)
         r.name.text = "하차역 설정하기"
         r.name.textSize = 15f; r.name.typeface = font(700); r.name.setTextColor(getColor(R.color.line_color))
         r.right.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_chevron_small, 0)
@@ -1069,7 +1085,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         val pads = board.paddingTop + board.paddingBottom
         // 화면 아래 끝에서 멈춤 (작은 화면)
         val room = if (content.height > board.top) content.height - board.top - pads - 16.dp else Int.MAX_VALUE
-        val grown = if (choosing) minOf(h, PICKER_MAX_DP.dp, room) else h.also { foldedHeight = it }
+        val grown = if (choosing) minOf(h, PICKER_MAX_DP.dp, room) else maxOf(h, foldedDp().dp).also { foldedHeight = it }
         // '곧 내려요' 버튼 위 끝 (지금 내려가 있는 거리는 빼고, 화면 기준)
         val centerTop = if (!choosing || !center.isLaidOut) null else {
             val c = IntArray(2).also(center::getLocationOnScreen)
@@ -1087,6 +1103,13 @@ class MainActivity : AppCompatActivity(), PageHost {
         pickerScroll.updateLayoutParams { this.height = height }
         listOfNotNull(menuBox, signboard.takeIf { menusShown != true })
             .forEach { it.animate().translationY(drop.toFloat()).spring(Spring.BOUNCY, BOARD_MS) }
+    }
+
+    // 접었을 때 카드 높이: 지난 역 · 지금 역 · 다음 역들 · 하차역 줄이 다 있을 때만큼.
+    // 종점이나 하차역이 가까워 줄이 줄어도 카드 크기는 그대로 (빈 곳은 아래에)
+    private fun foldedDp(): Int {
+        val big = if (compact >= 2) COMPACT_ROW_DP else null
+        return (if (compact >= 1) 0 else PAST_ROW_DP) + (big ?: NOW_ROW_DP) + shownNext * NEXT_ROW_DP + (big ?: DEST_ROW_DP)
     }
 
     // 내 위치 점: 지금 역 점에서 다음 역 점까지 얼마나 내려갔는지 (목록을 스크롤하면 같이 움직임).

@@ -31,13 +31,13 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/pill"
-                android:backgroundTint="@color/green"
+                android:backgroundTint="@color/line_soft"
                 android:paddingStart="10dp"
                 android:paddingTop="4dp"
                 android:paddingEnd="10dp"
                 android:paddingBottom="4dp"
                 android:text="자리 알림"
-                android:textColor="@color/ink"
+                android:textColor="@color/line_color"
                 android:textSize="12sp" />
 
             <TextView
@@ -45,7 +45,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="같은 칸 · 방금"
-                android:textColor="@color/sub"
+                android:textColor="@color/text_sub"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -64,7 +64,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:textColor="@color/sub"
+            android:textColor="@color/text_sub"
             android:textSize="14sp"
             tools:text="넘겨주는 분: 검정 패딩 · 청바지 · 흰 운동화" />
 
@@ -75,22 +75,22 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/no"
-                style="@style/Btn"
+                style="@style/BtnLine"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
                 android:layout_weight="1"
                 android:text="괜찮아요"
-                android:textColor="@color/ink"
+                android:textColor="@color/text_main"
                 android:textSize="16sp"
                 android:textStyle="normal"
                 app:backgroundTint="@color/white"
                 app:cornerRadius="16dp"
-                app:strokeColor="@color/ink"
-                app:strokeWidth="2.5dp" />
+                app:strokeColor="@color/home_line"
+                app:strokeWidth="1dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/go"
-                style="@style/Btn"
+                style="@style/BtnLine"
                 android:layout_width="0dp"
                 android:layout_height="56dp"
                 android:layout_marginStart="10dp"
@@ -108,7 +108,7 @@
             android:gravity="center"
             android:lineBreakWordStyle="phrase"
             android:text="가장 먼저 누른 한 명만 연결돼요 · 게임은 잠시 멈춰요"
-            android:textColor="@color/sub"
+            android:textColor="@color/text_sub"
             android:textSize="12sp"
             tools:targetApi="33" />
     </LinearLayout>
@@ -148,7 +148,7 @@
                     android:layout_marginTop="4dp"
                     android:lineBreakWordStyle="phrase"
                     android:lineSpacingMultiplier="1.2"
-                    android:textColor="@color/sub"
+                    android:textColor="@color/text_sub"
                     android:textSize="14sp"
                     tools:targetApi="33"
                     tools:text="'남색 코트'를 찾아 가세요 · 남색 코트 · 청바지 · 흰 운동화" />
