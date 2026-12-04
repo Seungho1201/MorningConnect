@@ -32,8 +32,9 @@ class GameActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityGameBinding.inflate(layoutInflater)
         setScreen(binding.root)
+        growFromRing(R.color.bg)
 
-        binding.header.set("미니게임", "") { finish() }
+        binding.header.set("미니게임", "") { finishAfterTransition() }
         MiniGame.entries.forEach { g ->
             val card = ItemGameBinding.inflate(layoutInflater, binding.games, false).apply {
                 if (g.icon != 0) icon.setImageResource(g.icon) else icon.isVisible = false

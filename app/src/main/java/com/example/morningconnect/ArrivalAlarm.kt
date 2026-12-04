@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
  * 시간이 되면 알림을 띄우고 이어폰이 연결되어 있으면 "곧 ○○역이에요" 라고 읽어 준다.
  */
 object ArrivalAlarm {
-    private const val CHANNEL = "arrival"
+    private const val CHANNEL = "arrival_ding"
     private const val NOTIFY_ID = 1
     const val ACTION_ALERT = "com.example.morningconnect.ARRIVAL_ALERT"
 
@@ -75,6 +75,7 @@ object ArrivalAlarm {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "하차역 알림", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "내릴 역이 가까워지면 알려요"
+                    ding(context)
                 }
             )
         }
@@ -93,6 +94,7 @@ object ArrivalAlarm {
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setSound(dingUri(context))  // Android 8 미만 (8부터는 채널 소리)
             .setContentIntent(open)
             .setAutoCancel(true)
         // '곧 내려요' 자동 제안: 알림에서 누르면 홈을 열며 바로 같은 칸에 알림
