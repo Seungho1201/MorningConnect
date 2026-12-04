@@ -1,5 +1,8 @@
 package com.example.morningconnect
 
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -10,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -213,5 +217,28 @@ class LogicTest {
         StationTracker.onFix(context, n.lat, n.lng, now + 240_000 + 16 * 60_000)
         assertEquals(listOf(nok), store.passed.map { it.first })
         assertEquals(chang, Line.nearest(c.lat, c.lng).first)
+    }
+
+    @Test
+    fun talk_othersLineNotifiesOnlyWhenTalkScreenClosed() {
+        shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val nm = shadowOf(context.getSystemService(NotificationManager::class.java))
+        val net = BleSeatNetwork(context)
+        val other = SeatMsg.Talk(net.me + 1, Peer(Look.DEFAULT, 1, 1, device = 1), listOf(1 to "안녕하세요"))
+        fun text() = nm.allNotifications.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+        App.visible = 0  // 앱 밖 (다른 테스트가 띄운 화면이 남아 있을 수 있음)
+        net.heard(other)
+        assertEquals("안녕하세요", text())
+        assertTrue(net.unreadTalk)  // 홈 링의 오픈톡 빨간 점
+
+        net.onTalk = {}  // 오픈톡 화면이 열려 있으면 알림 대신 화면에
+        net.heard(SeatMsg.Talk(other.from, other.sender, listOf(2 to "또 왔어요")))
+        assertEquals("안녕하세요", text())
+
+        net.onTalk = null
+        net.blocked += other.from  // 신고한 사람 말은 알리지 않음
+        net.heard(SeatMsg.Talk(other.from, other.sender, listOf(3 to "신고됨")))
+        assertEquals("안녕하세요", text())
     }
 }

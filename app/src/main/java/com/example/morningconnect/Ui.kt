@@ -1,16 +1,22 @@
 package com.example.morningconnect
 
 import android.app.Activity
+import android.app.ActivityOptions
+import android.app.NotificationChannel
+import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.net.Uri
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,8 +24,45 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.TextViewCompat
 import com.example.morningconnect.databinding.ViewHeaderBinding
+import com.google.android.material.shape.RelativeCornerSize
+import com.google.android.material.shape.ShapeAppearanceModel
+import com.google.android.material.transition.platform.MaterialContainerTransform
+import com.google.android.material.transition.platform.MaterialContainerTransformSharedElementCallback
 import java.text.NumberFormat
 import java.util.Locale
+
+// 앱 알림음: 짧은 '띵' (res/raw/ding.wav, 직접 만든 소리)
+fun dingUri(context: Context): Uri = Uri.parse("android.resource://${context.packageName}/${R.raw.ding}")
+
+// 알림 채널 소리를 '띵'으로. 채널 소리는 만든 뒤엔 못 바꿔서 띵 채널은 id 를 새로 씀 (옛 채널은 App 이 지움)
+@RequiresApi(26)
+fun NotificationChannel.ding(context: Context) = setSound(
+    dingUri(context),
+    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+)
+
+const val RING = "ring"  // 홈 링 버튼 ↔ 그 버튼으로 연 화면 (공유 요소 이름)
+
+// 홈 링 버튼에서 커지며 열기 (여는 화면은 setScreen 뒤에 growFromRing)
+inline fun <reified T : Activity> Activity.openFromRing(button: View) = startActivity(
+    Intent(this, T::class.java), ActivityOptions.makeSceneTransitionAnimation(this, button, RING).toBundle()
+)
+
+// 홈 링의 버튼(원)이 스프링으로 커지며 이 화면이 되고, 뒤로 가면(finishAfterTransition) 다시 그 버튼으로 줄어듦.
+// setScreen 뒤에 부름 (테마 기본 전환을 덮어씀). bg = 이 화면 바탕색 (전환하는 동안 채우는 색)
+fun AppCompatActivity.growFromRing(bg: Int) {
+    findViewById<View>(android.R.id.content).transitionName = RING
+    setEnterSharedElementCallback(MaterialContainerTransformSharedElementCallback())
+    val circle = ShapeAppearanceModel.builder().setAllCornerSizes(RelativeCornerSize(0.5f)).build()
+    fun transform(enter: Boolean) = MaterialContainerTransform().apply {
+        addTarget(android.R.id.content)
+        SpringInterpolator((Spring.MS / 1.5).toLong(), Spring.SNAPPY).let { interpolator = it; duration = it.totalMs }  // 기본보다 1.5배 빠르게
+        setAllContainerColors(getColor(bg))
+        if (enter) startShapeAppearanceModel = circle else endShapeAppearanceModel = circle
+    }
+    window.sharedElementEnterTransition = transform(enter = true)
+    window.sharedElementReturnTransition = transform(enter = false)
+}
 
 // 화면을 띄우고, 상태바·내비게이션바·키보드에 가리지 않게 content 에 여백을 줌
 fun AppCompatActivity.setScreen(root: View, content: View = root, dark: Boolean = false) {
@@ -74,13 +117,13 @@ fun ViewHeaderBinding.set(titleText: String, rightText: String? = null, onBack: 
 }
 
 // 알약 칩: 켜짐 = 검정 바탕 흰 굵은 글자, 꺼짐 = offBg 바탕 검정 글자
-// 헤더 오른쪽 알약: 초록 점 + "사당까지 4정거장". 하차역이 없으면 숨김
-fun ViewHeaderBinding.showStopsLeft(store: Store) {
+// 헤더 오른쪽 알약: 점(기본 초록) + "사당까지 4정거장". 하차역이 없으면 숨김
+fun ViewHeaderBinding.showStopsLeft(store: Store, dot: Int = R.drawable.dot_green) {
     right.apply {
         if (background == null) {
             setBackgroundResource(R.drawable.pill)
             setPadding(12.dp, 8.dp, 12.dp, 8.dp)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_green, 0, 0, 0)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, 0, 0, 0)
             compoundDrawablePadding = 6.dp
             setTextColor(context.getColor(R.color.ink))
             setTypeface(null, android.graphics.Typeface.BOLD)

@@ -36,20 +36,21 @@ class TalkActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTalkBinding.inflate(layoutInflater)
         setScreen(binding.root)
+        growFromRing(R.color.home_bg)
 
         with(binding) {
-            header.set("오픈톡", "") { finish() }
-            people.setOnClickListener { showPeople() }
+            header.set("오픈톡", "") { finishAfterTransition() }
             send.setOnClickListener { say(input.text.toString()) }
             input.setOnEditorActionListener { _, action, _ ->
                 (action == EditorInfo.IME_ACTION_SEND).also { if (it) say(input.text.toString()) }
             }
-            listOf(quick1, quick2).forEach { q -> q.setOnClickListener { say(q.text.toString()) } }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        SeatService.clearTalk(this)  // 보던 중이면 알림·빨간 점은 필요 없음
+        (SeatNetwork.instance as? BleSeatNetwork)?.unreadTalk = false
         tick.run()
     }
 
@@ -73,9 +74,7 @@ class TalkActivity : AppCompatActivity() {
         val nearby = n?.nearby().orEmpty().toSet()
         val store = store
         with(binding) {
-            room.text = "${Line.dirName(store.clock.dir)} · 같은 칸 ${nearby.size}명"
-
-            header.showStopsLeft(store)
+            header.showStopsLeft(store, R.drawable.dot_line)
 
             present?.let { before ->
                 val here = Line.at(store.clock.current()).name
@@ -91,7 +90,7 @@ class TalkActivity : AppCompatActivity() {
                 nearby.isEmpty() -> "같은 칸에 연결된 사람이 없어요"
                 else -> null
             }
-            listOf(input, send, quick1, quick2).forEach {
+            listOf(input, send).forEach {
                 it.isEnabled = why == null
                 it.alpha = if (why == null) 1f else 0.4f
             }
@@ -121,12 +120,12 @@ class TalkActivity : AppCompatActivity() {
             }.root
         } else {
             ItemTalkBinding.inflate(layoutInflater, binding.lines, false).apply {
-                avatar.background = roundBox(line.look["상의"].argb, 18, getColor(R.color.ink), 2)
+                avatar.background = roundBox(line.look["상의"].argb, 18, getColor(R.color.ink), 1)
                 name.text = line.look.nick
                 if (isRude(line.text)) {
                     text.text = "부적절한 표현이 있어 가려진 메시지예요"
                     text.setBackgroundResource(R.drawable.bubble_hidden)
-                    text.setTextColor(getColor(R.color.sub))
+                    text.setTextColor(getColor(R.color.text_sub))
                     text.textSize = 14f
                     text.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_hidden, 0, 0, 0)
                     text.compoundDrawablePadding = 8.dp
@@ -143,8 +142,8 @@ class TalkActivity : AppCompatActivity() {
     private fun notice(text: String) = addLine(TextView(this).apply {
         this.text = text
         textSize = 12f
-        setTextColor(getColor(R.color.sub))
-        background = roundBox(0x99FFFFFF.toInt(), 999)
+        setTextColor(getColor(R.color.text_sub))
+        background = roundBox(getColor(R.color.home_line), 999)
         setPadding(12.dp, 6.dp, 12.dp, 6.dp)
     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
         gravity = Gravity.CENTER_HORIZONTAL
@@ -181,17 +180,6 @@ class TalkActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showPeople() {
-        val n = net
-        val others = n?.nearby().orEmpty().map { id ->
-            (n?.lookOf(id)?.nick ?: "이름 모를 승객") + if (id in n!!.blocked) " · 신고함" else ""
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle("같은 칸 ${others.size}명")
-            .setItems((listOf("나 · ${store.look.nick}") + others).toTypedArray(), null)
-            .setPositiveButton("닫기", null)
-            .show()
-    }
 }
 
 // shortcut: 짧은 금칙어 목록으로만 가림. 우회 표현이 늘면 서버 필터로 바꿔야 함

@@ -27,7 +27,7 @@
             style="@style/Black"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/sub"
+            android:textColor="@color/text_sub"
             android:textSize="12sp"
             tools:text="남색 코트" />
 
@@ -44,7 +44,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="14dp"
             android:paddingBottom="10dp"
-            android:textColor="@color/ink"
+            android:textColor="@color/text_main"
             android:textSize="15sp"
             tools:targetApi="33"
             tools:text="오늘 칸 안이 좀 덥지 않나요?" />

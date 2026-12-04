@@ -309,6 +309,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         offers.clear()
         signal.clear()
         talk.clear()
+        unreadTalk = false
         game = null
         games.clear()
         scanning = false
@@ -497,6 +498,8 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     val talk = mutableListOf<TalkLine>()       // 지금 칸에서 오간 말 (from == me 면 내 말)
     val blocked = HashSet<Int>()               // 신고한 사람 (이 폰에서만 가림)
     var onTalk: ((TalkLine) -> Unit)? = null   // 오픈톡 화면이 열려 있을 때
+    var unreadTalk = false                     // 오픈톡 화면을 안 보는 사이 남이 말함 (홈 링의 오픈톡에 빨간 점)
+    var onUnread: (() -> Unit)? = null         // 홈이 떠 있을 때 (빨간 점을 바로 띄움)
     private val talkSeen = HashSet<Long>()
     private var talkSeq = 0
     private val myLines = ArrayDeque<Triple<Int, String, Long>>()  // 최근 내 말 (번호, 내용, 보낸 시각), 최근 것부터
@@ -547,7 +550,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             .onFailure { Log.w(TAG, "$key advertise failed", it) }
     }
 
-    private fun heard(m: SeatMsg.Talk) {
+    internal fun heard(m: SeatMsg.Talk) {
         m.lines.asReversed().forEach { (seq, text) ->  // 오래된 것부터
             if (talkSeen.add((m.from.toLong() shl 16) or seq.toLong())) addLine(TalkLine(m.from, m.sender.look, text))
         }
@@ -556,7 +559,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     private fun addLine(line: TalkLine) {
         talk += line
         if (talk.size > TALK_KEEP) talk.removeAt(0)
-        onTalk?.invoke(line)
+        val open = onTalk
+        if (open != null) open(line)
+        else if (line.from != me && line.from !in blocked) {
+            unreadTalk = true
+            onUnread?.invoke()
+            if (App.visible == 0) SeatService.notifyTalk(context, line)  // 앱 밖이면 알림 (앱 안이면 빨간 점만)
+        }
     }
 
     // ── 미니게임: 같은 칸 사람끼리 판을 열고 들어가 같은 문제를 각자 풀고 점수를 비교 ──
