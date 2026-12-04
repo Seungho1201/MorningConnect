@@ -243,6 +243,19 @@ class LogicTest {
     }
 
     @Test
+    fun offer_otherLineNotShown() {
+        // 다른 호선 폰의 자리 알림은 같은 칸일 수 없어 띄우지 않음
+        val net = BleSeatNetwork(context)
+        val shown = mutableListOf<Handoff>()
+        net.onOffer = { shown += it }
+        val giver = Peer(Look.DEFAULT, 1, 1, device = 7)
+        net.maybeOffer(SeatMsg.Offer(7, 100, 3, giver, line = 5))
+        assertTrue(shown.isEmpty())
+        net.maybeOffer(SeatMsg.Offer(7, 101, 3, giver, line = 1))
+        assertEquals(1, shown.size)
+    }
+
+    @Test
     fun partnerFar_byLostSignalOrDistance() {
         assertFalse(SeatService.partnerFar(1_000, 1.0))      // 바로 옆
         assertFalse(SeatService.partnerFar(10_000, null))    // 잠깐 안 보임 (화면이 꺼져 스캔이 느릴 때)

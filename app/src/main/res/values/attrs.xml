@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 지금 호선 색 (테마마다 다름: Theme.MorningConnect 가 1호선, ThemeOverlay.Line2~9). 색 리소스 line_color 등이 이걸 가리킴 -->
+    <attr name="lineColor" format="color" />
+    <attr name="lineSoft" format="color" />
+    <attr name="lineDeep" format="color" />
+    <attr name="linePale" format="color" />
+</resources>

@@ -33,6 +33,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -200,6 +201,7 @@ class MainActivity : AppCompatActivity(), PageHost {
             // 마이 페이지로 가는 메뉴는 임시로 숨김 (이 줄만 지우면 다시 보임)
             my.isVisible = false
             line.setOnClickListener { askDirection() }
+            testDial()
             carCount.setOnClickListener { if (!SeatService.running) askBle() }
             menuBox.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                 if (r - l != or - ol || b - t != ob - ot) fitMenu(r - l, b - t)
@@ -461,6 +463,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         val now = System.currentTimeMillis()
         val cur = clock.current(now)
         with(binding) {
+            lineNumber.text = Line.number.toString()
             lineName.text = "호선 ${Line.dirName(clock.dir)}"
             // 곧 내려요를 알리고 기다리는 중: 가운데 버튼을 누르면 취소. 내릴 역을 지났거나 앱이 꺼졌다 켜졌으면 끝
             if (SendDown.waiting && store.stopsLeft(now) == null) SendDown.cancel(this@MainActivity)
@@ -1223,6 +1226,68 @@ class MainActivity : AppCompatActivity(), PageHost {
             !SeatService.hasBle(this) -> toast("이 폰은 블루투스를 지원하지 않아 ${name}을 쓸 수 없어요")
             else -> { toast("블루투스를 켜야 같은 칸 사람과 $verb 수 있어요"); startBle() }
         }
+    }
+
+    // 테스트 (디버그 빌드만): 왼쪽 아래 원을 누르면 위로 작은 원(방향 · 이전 역 · 다음 역)이 스프링으로 튀어나옴.
+    // 열차 위치를 바로 옮겨 하차역 도착·지남, 자리 교체 질문 같은 걸 기다리지 않고 확인
+    private fun testDial() = with(binding) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return@with
+        testDial.isVisible = true
+        // 역명판 아래 빈 곳에 오게 내비게이션바 높이만큼 내림 (역명판 띠를 가리지 않게)
+        ViewCompat.setOnApplyWindowInsetsListener(testDial) { v, insets ->
+            v.translationY = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom.toFloat()
+            insets
+        }
+        val dots = listOf(testLine, testDir, testPrev, testNext)
+        var opened = false
+        testFab.setOnClickListener {
+            opened = !opened
+            testFab.contentDescription = if (opened) "테스트 메뉴 닫기" else "테스트 메뉴"
+            dots.forEach { v ->
+                val fromFab = (testFab.top + testFab.height / 2f) - (v.top + v.height / 2f)  // 큰 원 자리에서 나와서 제자리로
+                v.animate().cancel()
+                if (opened) {
+                    v.isVisible = true
+                    v.translationY = fromFab; v.scaleX = 0.3f; v.scaleY = 0.3f; v.alpha = 0f
+                    v.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).spring(Spring.BOUNCY).start()
+                } else {
+                    v.animate().translationY(fromFab).scaleX(0.3f).scaleY(0.3f).alpha(0f).spring(Spring.SNAPPY)
+                        .withEndAction { v.isInvisible = true }.start()
+                }
+            }
+        }
+        testLine.setOnClickListener { pickLine() }
+        testDir.setOnClickListener { askDirection() }
+        testPrev.setOnClickListener { moveTrain(-1) }
+        testNext.setOnClickListener { moveTrain(1) }
+    }
+
+    // 테스트: 호선 바꾸기 (1~9호선). 새 호선의 첫 역에서 출발하고, 하차역·지나온 역은 지움. 화면을 새 호선 색으로 다시 그림.
+    // 자리를 주고받는 중엔 못 바꿈 (역 번호가 호선마다 달라 상대와 어긋남)
+    private fun pickLine() {
+        if (store.handoff != null || SendDown.waiting) return toast("자리를 주고받는 중에는 호선을 바꿀 수 없어요")
+        val lines = Line.all
+        MaterialAlertDialogBuilder(this)
+            .setTitle("몇 호선인가요?")
+            .setItems(lines.map { "${it.number}호선 · ${it.stations.first().name} ↔ ${it.stations.last().name}" }.toTypedArray()) { _, i ->
+                val n = lines[i].number
+                if (n == Line.number) return@setItems
+                store.lineNumber = n
+                Line.select(n)
+                store.clock = TrainClock(0, System.currentTimeMillis(), Line.FORWARD)
+                store.destination = null
+                store.passed = emptyList()
+                ArrivalAlarm.cancel(this)
+                recreate()
+            }
+            .show()
+    }
+
+    // 테스트: 열차를 진행 방향으로 stops 만큼 옮김 (-1 = 이전 역). 하차역에 닿으면 평소처럼 하차역 설정이 지워짐
+    private fun moveTrain(stops: Int) {
+        val c = store.clock
+        ArrivalAlarm.setClock(this, TrainClock(Line.step(c.current(), stops, c.dir), System.currentTimeMillis(), c.dir))
+        render()
     }
 
     private fun askDirection() {

@@ -11,7 +11,7 @@ enum class MiniGame(
     val badge: String?, val icon: Int, val rule: String,
 ) {
     REACTION("반응속도 대결", 1, 7, true, null, R.drawable.ic_bolt, "초록색이 되면\n바로 누르세요"),
-    CHOSUNG("초성 퀴즈", 2, 7, false, "ㄱㄴ", 0, "초성을 보고\n1호선 역 이름 맞히기"),
+    CHOSUNG("초성 퀴즈", 2, 7, false, "ㄱㄴ", 0, "초성을 보고\n지금 호선 역 이름 맞히기"),
     STATIONS("역 이름 이어 말하기", 2, 7, false, null, R.drawable.ic_chain, "지금 역의\n다음 역 이어 말하기"),
     BASEBALL("숫자 야구", 3, 2, true, "123", 0, "숨은 숫자 3개를\n먼저 맞히기");
 
@@ -48,7 +48,7 @@ private const val CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍ�
 // "강남" → "ㄱㄴ". 한글이 아닌 글자는 그대로
 fun chosung(s: String) = s.map { if (it in '가'..'힣') CHO[(it - '가') / 588] else it }.joinToString("")
 
-// 초성 퀴즈: 1호선 역 이름을 섞은 순서. 초성이 같은 다른 역(ㅅㄱ: 신길·석계)도 정답
+// 초성 퀴즈: 지금 호선 역 이름을 섞은 순서. 초성이 같은 다른 역(ㅅㄱ: 신길·석계)도 정답
 fun chosungQuestions(seed: Int) = Line.stations.map { it.name }.shuffled(Random(seed))
 fun chosungCorrect(question: String, answer: String) =
     answer.trim().let { a -> Line.indexOf(a) >= 0 && chosung(a) == chosung(question) }

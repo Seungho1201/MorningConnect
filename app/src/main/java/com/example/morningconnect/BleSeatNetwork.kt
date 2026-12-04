@@ -39,10 +39,10 @@ sealed class SeatMsg {
     class Presence(override val from: Int, val peer: Peer, val clock: TrainClock? = null) : SeatMsg()
 
     // seat: 넘겨주는 사람의 내 자리 좌석 (SeatLocation.code, 모르면 -1), tags: 소품 태그 (LookTag 비트, 지금은 0),
-    // strip: 오늘의 룩 색상 띠 (ColorStripLook.pack, 모르면 -1). 예전 버전 광고에는 셋 다 없음
+    // strip: 오늘의 룩 색상 띠 (ColorStripLook.pack, 모르면 -1), line: 넘겨주는 사람이 탄 호선. 예전 버전 광고에는 넷 다 없음 (호선은 1)
     class Offer(
         override val from: Int, val session: Int, val dest: Int, val giver: Peer,
-        val seat: Int = -1, val tags: Int = 0, val strip: Int = -1,
+        val seat: Int = -1, val tags: Int = 0, val strip: Int = -1, val line: Int = Line.number,
     ) : SeatMsg()
 
     class Accept(override val from: Int, val session: Int, val receiver: Peer) : SeatMsg()
@@ -91,6 +91,8 @@ object SeatCodec {
     val MAGIC = byteArrayOf('M'.code.toByte(), 'C'.code.toByte())
     const val MAX = 24
     const val EXT_MAX = 240  // 확장 광고 한 조각(254바이트)에 들어가게
+    private const val STRIP_BITS = 20               // 오늘의 룩 색상 띠 (5부위 × 4비트)
+    private const val STRIP_UNKNOWN = 0xFFFFF       // 색 모름 (부위마다 15)
 
     private const val PRESENCE: Byte = 0
     private const val OFFER: Byte = 1
@@ -108,16 +110,18 @@ object SeatCodec {
         when (m) {
             is SeatMsg.Presence -> {
                 b.put(PRESENCE).putInt(m.from); putPeer(b, m.peer)
-                // 열차 위치: 출발역(7비트) + 소요산 방면이면 맨 위 비트, 출발 시각(초)
-                m.clock?.let { c -> b.put((c.origin or if (c.dir == Line.BACKWARD) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()) }
+                // 열차 위치: 출발역(7비트) + 소요산 방면이면 맨 위 비트, 출발 시각(초), 호선 번호
+                m.clock?.let { c ->
+                    b.put((c.origin or if (c.dir == Line.BACKWARD) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()).put(Line.number.toByte())
+                }
             }
             is SeatMsg.Offer -> {
                 b.put(OFFER).putInt(m.from).putInt(m.session)
                 b.put(m.dest.toByte())
                 putPeer(b, m.giver)
                 b.put(m.seat.toByte()).put(m.tags.toByte())  // 좌석 모르면 0xFF
-                // 오늘의 룩 색 3바이트: 상의 · 하의 · 신발 · 가방 · 모자 4비트씩 (15 = 안 고름). 모르면 0xFFFFFF
-                val strip = if (m.strip < 0) 0xFFFFFF else m.strip
+                // 오늘의 룩 색 3바이트: 상의 · 하의 · 신발 · 가방 · 모자 4비트씩 (15 = 안 고름, 모르면 다 15) + 남는 맨 위 4비트에 호선
+                val strip = (if (m.strip < 0) STRIP_UNKNOWN else m.strip) or (m.line shl STRIP_BITS)
                 repeat(ColorStripLook.PACK_BYTES) { k -> b.put(((strip shr (8 * k)) and 0xFF).toByte()) }
             }
             is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
@@ -157,23 +161,28 @@ object SeatCodec {
                     val peer = getPeer(b, from)
                     val clock = if (b.remaining() < 5) null else {
                         val v = b.get().toInt() and 0xFF
-                        require((v and 0x7F) < Line.size)
-                        TrainClock(v and 0x7F, (b.int.toLong() and 0xFFFFFFFFL) * 1000, if (v and 0x80 != 0) Line.BACKWARD else Line.FORWARD)
+                        val started = (b.int.toLong() and 0xFFFFFFFFL) * 1000
+                        val line = if (b.hasRemaining()) b.get().toInt() else 1  // 예전 버전 광고는 1호선
+                        // 다른 호선(역 번호가 다름)의 열차 위치는 따르지 않음
+                        if (line != Line.number || (v and 0x7F) >= Line.size) null
+                        else TrainClock(v and 0x7F, started, if (v and 0x80 != 0) Line.BACKWARD else Line.FORWARD)
                     }
                     SeatMsg.Presence(from, peer, clock)
                 }
                 OFFER -> {
                     val session = b.int
                     val dest = b.get().toInt()
-                    require(dest in 0 until Line.size)
                     val giver = getPeer(b, from)
                     val seat = if (b.hasRemaining()) (b.get().toInt() and 0xFF).let { if (SeatLocation.fromCode(it) == null) -1 else it } else -1
                     val tags = if (b.hasRemaining()) b.get().toInt() and 0xFF else 0
-                    val strip = if (b.remaining() >= ColorStripLook.PACK_BYTES)
+                    val packed = if (b.remaining() >= ColorStripLook.PACK_BYTES)
                         (0 until ColorStripLook.PACK_BYTES).fold(0) { acc, k -> acc or ((b.get().toInt() and 0xFF) shl (8 * k)) }
-                            .let { if (it == 0xFFFFFF) -1 else it }
                     else -1
-                    SeatMsg.Offer(from, session, dest, giver, seat, tags, strip)
+                    val strip = if (packed < 0) -1 else (packed and STRIP_UNKNOWN).let { if (it == STRIP_UNKNOWN) -1 else it }
+                    // 호선: 맨 위 4비트. 예전 버전은 0(색 있음) 또는 15(색 모름) → 1호선
+                    val line = if (packed < 0) 1 else (packed ushr STRIP_BITS).let { if (it in 1..9) it else 1 }
+                    require(line != Line.number || dest in 0 until Line.size)  // 다른 호선의 하차역 번호는 여기서 따지지 않음
+                    SeatMsg.Offer(from, session, dest, giver, seat, tags, strip, line)
                 }
                 ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
@@ -423,8 +432,9 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         }
     }
 
-    private fun maybeOffer(o: SeatMsg.Offer) {
-        if (o.session in taken || !offered.add(o.session)) return
+    // 같은 호선 열차의 자리 알림만 띄움 (다른 호선이면 같은 칸일 수 없음)
+    internal fun maybeOffer(o: SeatMsg.Offer) {
+        if (o.line != Line.number || o.session in taken || !offered.add(o.session)) return
         val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
             .apply { partnerSeat = o.seat; partnerTags = o.tags; partnerStrip = o.strip }
         offers[o.from] = h

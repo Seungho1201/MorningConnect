@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 호선 색 바탕 위 보조 글자. 값은 화면 테마의 ?attr/linePale (호선마다 다름, App 이 화면마다 호선 테마를 입힘) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/linePale" />
+</selector>

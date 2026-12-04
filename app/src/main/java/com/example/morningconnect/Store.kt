@@ -27,6 +27,11 @@ class Store private constructor(private val prefs: SharedPreferences) {
     }
 
     // 권한 설명 시트를 앱 시작 때 한 번 보여줬는지 (다음부터는 기능을 쓸 때만 다시 보여줌)
+    // 지금 타고 있는 호선 (1~9, 홈 테스트 메뉴에서 바꿈). 앱이 켜질 때 Line.select
+    var lineNumber: Int
+        get() = prefs.getInt("line", 1)
+        set(value) = prefs.edit { putInt("line", value) }
+
     var permissionsExplained: Boolean
         get() = prefs.getBoolean("permissionsExplained", false)
         set(value) = prefs.edit { putBoolean("permissionsExplained", value) }

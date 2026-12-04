@@ -221,7 +221,7 @@ class PlayActivity : AppCompatActivity() {
             MiniGame.CHOSUNG -> {
                 if (q >= questions.size) return end(score)
                 board(chosung(questions[q]), R.color.white, R.color.text_main, 44f)
-                b.status.text = "맞힌 역 ${score}개 · 초성을 보고 1호선 역 이름을 쓰세요"
+                b.status.text = "맞힌 역 ${score}개 · 초성을 보고 ${Line.number}호선 역 이름을 쓰세요"
                 b.answer.hint = "역 이름"
             }
             MiniGame.STATIONS -> {

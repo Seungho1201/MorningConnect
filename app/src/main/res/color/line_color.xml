@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 지금 호선 색: 노선 선·역 점·배지·버튼 뒤 빛. 값은 화면 테마의 ?attr/lineColor (호선마다 다름, App 이 화면마다 호선 테마를 입힘) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/lineColor" />
+</selector>

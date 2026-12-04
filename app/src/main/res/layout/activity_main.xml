@@ -46,6 +46,7 @@
             app:layout_goneMarginStart="16dp">
 
             <TextView
+                android:id="@+id/lineNumber"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
                 android:background="@drawable/circle"
@@ -733,6 +734,53 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 테스트 (디버그 빌드만, MainActivity.testDial): 왼쪽 아래 떠 있는 원. 누르면 위로 작은 원 세 개가 튀어나옴
+             (호선 · 방향 · 이전 역 · 다음 역 = 호선을 바꾸거나 열차 위치를 바로 옮겨 하차역 도착·지남·자리 교체 질문을 확인) -->
+        <LinearLayout
+            android:id="@+id/testDial"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginBottom="4dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:elevation="8dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
 
+            <TextView
+                android:id="@+id/testLine"
+                style="@style/TestDot"
+                android:text="호선" />
+
+            <TextView
+                android:id="@+id/testDir"
+                style="@style/TestDot"
+                android:text="방향" />
+
+            <TextView
+                android:id="@+id/testPrev"
+                style="@style/TestDot"
+                android:text="이전 역" />
+
+            <TextView
+                android:id="@+id/testNext"
+                style="@style/TestDot"
+                android:text="다음 역" />
+
+            <TextView
+                android:id="@+id/testFab"
+                style="@style/TestDot"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="0dp"
+                android:background="@drawable/circle_line"
+                android:text="테스트"
+                android:textColor="@color/white"
+                android:visibility="visible" />
+        </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

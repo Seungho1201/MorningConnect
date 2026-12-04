@@ -9,12 +9,18 @@ import kotlin.math.sqrt
 
 class Station(val name: String, val roman: String, val lat: Double, val lng: Double)
 
-// 예시 노선: 1호선 본선 소요산 ↔ 인천 62개 역 (경원선·서울 지하 구간·경인선). 광명·서동탄·천안 방면 지선은 뺌.
-// 순환선이 아니라 양 끝이 종점: 열차는 종점에서 멈추고, 지나온 역은 하차역이 될 수 없음
+// 호선 하나: 번호 + 역 목록 (양 끝이 종점)
+class LineData(val number: Int, val stations: List<Station>)
+
+/**
+ * 지금 타고 있는 호선 (기본 1호선, 고를 수 있는 건 1~9호선 본선. 2~9호선은 Lines.kt).
+ * 순환선이 아니라 양 끝이 종점: 열차는 종점에서 멈추고, 지나온 역은 하차역이 될 수 없음.
+ * 호선은 홈 테스트 메뉴(디버그 빌드)에서 바꾸고 Store 에 저장, 앱이 켜질 때 select. 호선 색은 화면 테마 (App)
+ */
 object Line {
-    const val NUMBER = 1
+    // 1호선 본선 소요산 ↔ 인천 62개 역 (경원선·서울 지하 구간·경인선). 광명·서동탄·천안 방면 지선은 뺌.
     // 좌표: OpenStreetMap 역 위치 (© OpenStreetMap contributors, ODbL). GPS 로 지나는 역을 알아볼 때 씀
-    val stations = listOf(
+    private val LINE1 = LineData(1, listOf(
         Station("소요산", "Soyosan", 37.948001, 127.060818),
         Station("동두천", "Dongducheon", 37.927826, 127.054782),
         Station("보산", "Bosan", 37.914153, 127.057251),
@@ -77,7 +83,16 @@ object Line {
         Station("도원", "Dowon", 37.468826, 126.642401),
         Station("동인천", "Dongincheon", 37.475129, 126.633057),
         Station("인천", "Incheon", 37.476569, 126.617366),
-    )
+    ))
+
+    val all = listOf(LINE1) + LINES_2_TO_9
+    var current = LINE1
+        private set
+
+    fun select(number: Int) { current = all.firstOrNull { it.number == number } ?: LINE1 }
+
+    val number get() = current.number
+    val stations get() = current.stations
     val size get() = stations.size
 
     const val FORWARD = 1    // 인천 방면 (목록 뒤쪽으로)

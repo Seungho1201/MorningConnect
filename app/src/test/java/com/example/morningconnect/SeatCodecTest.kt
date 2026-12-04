@@ -81,6 +81,37 @@ class SeatCodecTest {
     }
 
     @Test
+    fun offer_carriesLine_oldFormatIsLine1() {
+        // 호선은 색상 띠 3바이트의 남는 맨 위 4비트에 (24바이트 광고에 그대로 들어감)
+        val m = roundTrip(SeatMsg.Offer(3, 4, 5, peer, strip = ColorStripLook(0, 6, null).pack(), line = 5)) as SeatMsg.Offer
+        assertEquals(5, m.line)
+        assertEquals(ColorStripLook(0, 6, null), ColorStripLook.unpack(m.strip))
+        assertEquals(-1, (roundTrip(SeatMsg.Offer(3, 4, 5, peer, line = 9)) as SeatMsg.Offer).strip)  // 색 모름은 그대로
+        // 예전 버전: 맨 위 4비트가 0(색 있음) 또는 15(색 모름) → 1호선
+        val old = SeatCodec.encode(SeatMsg.Offer(3, 4, 5, peer, line = 1))
+        old[old.size - 1] = (old[old.size - 1].toInt() or 0xF0).toByte()
+        assertEquals(1, (SeatCodec.decode(old) as SeatMsg.Offer).line)
+        old[old.size - 1] = (old[old.size - 1].toInt() and 0x0F).toByte()
+        assertEquals(1, (SeatCodec.decode(old) as SeatMsg.Offer).line)
+    }
+
+    @Test
+    fun presence_otherLineClockIgnored() {
+        // 다른 호선 폰의 열차 위치는 역 번호가 달라 따르지 않음 (나머지는 그대로 받음)
+        val bytes = SeatCodec.encode(SeatMsg.Presence(9, peer, TrainClock(3, 1_796_000_000_000, Line.FORWARD)))  // 1호선에서 보냄
+        try {
+            Line.select(2)
+            val p = SeatCodec.decode(bytes) as SeatMsg.Presence
+            assertEquals(9, p.from)
+            assertNull(p.clock)
+            assertEquals("시청", Line.at(0).name)  // 2호선 역 목록
+        } finally {
+            Line.select(1)
+        }
+        assertEquals(3, (SeatCodec.decode(bytes) as SeatMsg.Presence).clock!!.origin)
+    }
+
+    @Test
     fun talk_roundTripsAndPacksNewestFirst() {
         val long = "가".repeat(BleSeatNetwork.TALK_CHARS)  // 한글 60자 = 180바이트
         val bytes = SeatCodec.encode(SeatMsg.Talk(3, peer, listOf(7 to long, 6 to "고마워요", 5 to "여기 자리 비어 있나요?")))
