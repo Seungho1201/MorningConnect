@@ -106,6 +106,14 @@ fun Activity.goHome() = startActivity(
     Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 )
 
+// 눌리는 TextView 를 화면 읽기에 '버튼'으로 알림 (켜짐·꺼짐은 ViewCompat.setStateDescription)
+fun View.roleButton() = ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+        super.onInitializeAccessibilityNodeInfo(host, info)
+        info.className = android.widget.Button::class.java.name
+    }
+})
+
 fun Activity.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
 // 공통 헤더: 뒤로 + 제목 + (오른쪽 안내)

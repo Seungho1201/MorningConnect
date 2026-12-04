@@ -69,6 +69,8 @@ class TalkActivity : AppCompatActivity() {
             header.set("채팅", "") { finishAfterTransition() }
             send.setOnClickListener { say(input.text.toString()) }
             quiet.setOnClickListener { net?.let { it.quiet = !it.quiet; render() } }
+            quiet.roleButton()
+            cover.setOnTouchListener { _, _ -> true }  // 덮개 아래를 못 누르게만 (눌러서 하는 일은 없어 화면 읽기에 버튼으로 안 읽힘)
             input.doAfterTextChanged { updateSend() }
             // 키보드가 올라와 대화 칸이 줄면 아래(새 말)가 그대로 보이게
             scroll.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
@@ -123,9 +125,10 @@ class TalkActivity : AppCompatActivity() {
             val partner = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner?.device
             val partnerQuiet = partner != null && n?.isQuiet(partner) == true
             cover.isVisible = partnerQuiet
-            quiet.isVisible = n?.canTalk == true
+            quiet.isVisible = n?.canTalk == true && partner != null  // 연결된 상대가 있을 때만 (연결이 끝나면 자동으로 꺼짐)
             quiet.pillOn(n?.quiet == true)
             quiet.text = if (n?.quiet == true) "채팅 다시 하기" else "조용히 갈래요"
+            ViewCompat.setStateDescription(quiet, if (n?.quiet == true) "켜짐" else "꺼짐")
 
             // 연결된 사람이 있을 때만 말할 수 있음
             val why = when {

@@ -34,6 +34,8 @@ class FlowTest {
         context = ApplicationProvider.getApplicationContext()
         SendDown.cancel(context)
         SeatService.swapDoneAt = 0L
+        SeatService.pendingAsk = null
+        SeatService.answeredAsks.clear()
         store = Store.get(context)
         val now = System.currentTimeMillis()
         store.clock = TrainClock(Line.indexOf("서울역"), now, Line.FORWARD)
@@ -105,12 +107,16 @@ class FlowTest {
     }
 
     @Test
-    fun partnerFar_askSwapped_yesFinishesHere() {
-        // '상대와 멀어졌어요' 알림으로 들어오면 홈에서 물음. '바꿨어요'면 상대 확인 없이 교체 완료로 끝남 (약속 이행 +1)
-        store.handoff = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }.toJson()
+    fun askSwap_onlyForThatConnection_yesFinishesHere() {
+        // 묻던 질문이 남아 있으면 홈에 오면 물음. '바꿨어요'면 상대 확인 없이 교체 완료로 끝남 (약속 이행 +1)
+        val h = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }
+        store.handoff = h.toJson()
         val kept = store.promisesKept
-        val intent = android.content.Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ASK_SWAP, "상대와 멀어졌어요")
-        ActivityScenario.launch<MainActivity>(intent).onActivity {
+        // 끝난 다른 연결의 질문은 묻지 않음 (새 연결을 끝내 버리지 않게)
+        SeatService.pendingAsk = SeatService.AskSwap("00000000", "상대와 멀어졌어요")
+        ActivityScenario.launch(MainActivity::class.java).use { it.onActivity { idle(1); assertNull(ShadowDialog.getLatestDialog()) } }
+        SeatService.pendingAsk = SeatService.AskSwap(h.id, "상대와 멀어졌어요")
+        ActivityScenario.launch(MainActivity::class.java).onActivity {
             idle(1)
             val d = latestDialog()
             assertTrue(d.isShowing)
@@ -118,6 +124,25 @@ class FlowTest {
             idle(1)
             assertNull(store.handoff)
             assertEquals(kept + 1, store.promisesKept)
+            assertNull(SeatService.pendingAsk)
+            assertTrue(SeatService.AskSwap(h.id, "상대와 멀어졌어요") in SeatService.answeredAsks)
+        }
+    }
+
+    @Test
+    fun askSwap_connectionEndedWhileAsking_recordsNothing() {
+        // 묻는 사이 상대가 연결을 끊음: 창이 닫히고, 그 전에 '바꿨어요'를 눌러도 아무것도 기록하지 않음
+        val h = Handoff.create(Role.RECEIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }
+        store.handoff = h.toJson()
+        val kept = store.promisesKept
+        SeatService.pendingAsk = SeatService.AskSwap(h.id, "대방을 지났어요")
+        ActivityScenario.launch(MainActivity::class.java).onActivity {
+            idle(1)
+            val d = latestDialog()
+            store.handoff = null  // 상대가 해제 (partnerLeft)
+            d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle(1)
+            assertEquals(kept, store.promisesKept)
         }
     }
 

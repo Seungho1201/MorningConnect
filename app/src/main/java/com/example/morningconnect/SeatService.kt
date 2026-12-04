@@ -106,18 +106,23 @@ class SeatService : Service() {
         }
     }
 
-    // 연결 중 자리를 바꿨는지 물음 (연결마다 한 번): 넘겨주는 사람의 하차역을 지났거나, 상대가 크게 멀어진 채 FAR_HOLD_MS 가 지남.
+    // 자리를 바꿨는지 묻는 질문 하나 (어느 연결 · 제목 = 까닭)
+    data class AskSwap(val id: String, val title: String)
+
+    // 연결 중 자리를 바꿨는지 물음: 넘겨주는 사람의 하차역 도착 → 지남 → 상대가 크게 멀어짐(FAR_HOLD_MS), 까닭마다 한 번.
+    // 답할 때까지 pendingAsk 로 남아 홈이 뜨면(알림을 누르거나 돌아오거나 화면을 돌려도) 다시 물음. 그 연결이 끝나면 지움.
     // 상대 GPS 는 주고받지 않음 (서버가 없고, 블루투스 밖으로 멀어지면 어차피 못 받음): 블루투스 신호로 판단
     private var farSince = 0L
-    private val askedSwap = HashSet<String>()
     private fun checkAskSwap() {
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id !in askedSwap }
-            ?: run { farSince = 0L; return }
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }
+        if (pendingAsk != null && pendingAsk?.id != h?.id) clearAsk(this)
+        if (h == null) { farSince = 0L; return }
         val clock = store.clock
-        val title = askSwapTitle(clock.current(), h.destStation, clock.dir, farFor(h)) ?: return
-        askedSwap += h.id
-        onAskSwap?.let { it(title); return }  // 홈이 떠 있으면 바로 물음
-        notifyAskSwap(this, title)
+        val ask = AskSwap(h.id, askSwapTitle(clock.current(), h.destStation, clock.dir, farFor(h)) ?: return)
+        if (ask in answeredAsks || ask == pendingAsk) return
+        pendingAsk = ask
+        onAskSwap?.let { it(); return }  // 홈이 떠 있으면 바로 물음
+        notifyAskSwap(this, ask.title)
     }
 
     // 상대가 크게 멀어진 채 FAR_HOLD_MS 가 지남
@@ -127,7 +132,7 @@ class SeatService : Service() {
         val far = when {
             p == null -> false
             FakeCar.isFake(h) -> FakeCar.distance(h) >= FAR_M
-            else -> net != null && partnerFar(net.seenAgo(p), net.distance(p))
+            else -> net != null && net.scanning && partnerFar(net.seenAgo(p), net.distance(p))  // 블루투스가 꺼져 있으면 모름
         }
         if (!far) { farSince = 0L; return false }
         val now = SystemClock.elapsedRealtime()
@@ -187,7 +192,7 @@ class SeatService : Service() {
         val h = Handoff.fromJson(store.handoff) ?: return
         if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from) return
         store.handoff = null
-        (SeatNetwork.instance as? BleSeatNetwork)?.quiet = false  // 조용히 갈래요도 이 연결과 함께 끝
+        (SeatNetwork.instance as? BleSeatNetwork)?.connectionEnded()  // 조용히 갈래요·게임해요도 이 연결과 함께 끝
         onPartnerChanged?.let { it(); return }
         // 앱의 다른 화면(채팅·미니게임 등)이 떠 있으면 그 화면들을 닫고 원래 홈으로
         if (App.visible > 0) startActivity(home(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -280,21 +285,31 @@ class SeatService : Service() {
         const val FAR_HOLD_MS = 20_000L
         fun partnerFar(seenAgoMs: Long?, meters: Double?) = seenAgoMs == null || seenAgoMs > LOST_MS || (meters ?: 0.0) >= FAR_M
 
-        // 자리를 바꿨는지 물을 까닭 = 물을 때 제목 (없으면 null): 넘겨주는 사람의 하차역을 지남 / 상대가 크게 멀어짐
+        // 자리를 바꿨는지 물을 까닭 = 물을 때 제목 (없으면 null): 넘겨주는 사람의 하차역에 도착 · 지남 / 상대가 크게 멀어짐.
+        // 하차역에 닿는 순간 하차역 설정이 지워져 화면엔 표시가 없으니, 지날 때까지 기다리지 않고 도착하면 바로 물음
         fun askSwapTitle(cur: Int, dest: Int, dir: Int, far: Boolean) = when {
             Line.stopsBetween(cur, dest, dir) < 0 -> "${Line.at(dest).name.josa("을", "를")} 지났어요"
+            cur == dest -> "${Line.at(dest).name}에 도착했어요"
             far -> "상대와 멀어졌어요"
             else -> null
         }
 
-        // 홈이 떠 있으면 알림 대신 화면에서 바로 물음 (인자 = 제목)
-        var onAskSwap: ((String) -> Unit)? = null
+        // 묻는 중인 질문. 답하면 answeredAsks 로 옮겨 같은 까닭은 다시 묻지 않음
+        var pendingAsk: AskSwap? = null
+        val answeredAsks = HashSet<AskSwap>()
 
-        // 앱이 뒤에 있거나 다른 화면일 때: 누르면 홈에서 자리를 바꿨는지 물음
+        // 홈이 떠 있으면 알림 대신 화면에서 바로 물음 (pendingAsk 를 봄)
+        var onAskSwap: (() -> Unit)? = null
+
+        // 앱이 뒤에 있거나 다른 화면일 때: 누르면 홈 (홈이 pendingAsk 를 보고 물음)
         fun notifyAskSwap(context: Context, title: String) = post(
-            context, ASK_SWAP_ID, title, "자리를 바꿨나요? 눌러서 알려 주세요",
-            activity(context, 16, home(context).putExtra(MainActivity.EXTRA_ASK_SWAP, title)),
+            context, ASK_SWAP_ID, title, "자리를 바꿨나요? 눌러서 알려 주세요", activity(context, 16, home(context)),
         )
+
+        fun clearAskNotification(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(TAG, ASK_SWAP_ID)
+
+        // 묻던 연결이 끝남: 질문과 알림을 지움
+        fun clearAsk(context: Context) { pendingAsk = null; clearAskNotification(context) }
 
         // 넘겨주는 사람: 앱이 뒤에 있을 때 누가 '갈게요'를 눌렀다고 알림
         fun notifyMatched(context: Context) = post(
@@ -314,8 +329,8 @@ class SeatService : Service() {
         // 연결된 상대가 미니게임 '게임해요'를 보냄. 누르면 미니게임
         fun notifyInvite(context: Context, nick: String?) = post(
             context, INVITE_ID, "미니게임", "${nick?.let { "${it}님이" } ?: "상대가"} 같이 게임하자고 해요",
-            activity(context, 15, Intent(context, GameActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)),
+            // CLEAR_TOP 없이: 게임 중(PlayActivity)이면 그 판이 닫히지 않게 위에 띄움
+            activity(context, 15, Intent(context, GameActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)),
             GAME_CHANNEL,
         )
 

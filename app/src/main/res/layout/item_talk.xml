@@ -38,11 +38,13 @@
             android:gravity="bottom"
             android:orientation="horizontal">
 
-            <!-- 말풍선 바탕은 TalkActivity 의 Bubble (왼쪽 6dp 는 꼬리 자리) -->
+            <!-- 말풍선 바탕은 TalkActivity 의 Bubble (왼쪽 6dp 는 꼬리 자리).
+                 weight: 좁은 화면·큰 글꼴이면 말풍선이 줄어 시각 칸이 잘리지 않음 (줄 너비가 wrap 이라 짧은 말은 늘어나지 않음) -->
             <TextView
                 android:id="@+id/text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:lineBreakWordStyle="phrase"
                 android:lineSpacingMultiplier="1.15"
                 android:maxWidth="240dp"

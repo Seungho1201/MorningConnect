@@ -44,7 +44,8 @@
     <color name="text_sub">#6B7280</color>
     <!-- 하단 역명판 -->
     <color name="sign_border">#D5DCE6</color>
-    <color name="route_after">#B4BCC8</color>  <!-- 노선 카드: 하차역 다음 역들 (흐린 회색 글자·선·점) -->
+    <color name="route_after">#B4BCC8</color>  <!-- 노선 카드: 하차역 다음 역들의 선·점 (흐린 회색) -->
+    <color name="route_after_text">#858E9B</color>  <!-- 하차역 다음 역 글자: 흐리지만 흰 바탕 대비 3.3:1 (선보다 진하게) -->
     <color name="sign_en">#4B5563</color>
     <!-- 연결 후 화면 -->
     <color name="text_sub2">#4B5563</color>   <!-- 섹션 제목 · 보조 설명 -->

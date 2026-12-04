@@ -59,7 +59,6 @@ class MainActivity : AppCompatActivity(), PageHost {
         private const val BREATH_MS = 2200L     // 들이쉬기(또는 내쉬기) 한 번
         private const val ASK_SEAT_ON_LAUNCH = true  // 앱에 들어오면 좌석 고르기 시트 (꼭 골라야 닫힘). false 면 오른쪽 위 '자리' 버튼으로만
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
-        const val EXTRA_ASK_SWAP = "askSwap"  // 자리를 바꿨는지 묻는 알림 (값 = 제목: 하차역을 지났어요 · 상대와 멀어졌어요)
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
         // 곧 내려요를 남는 공간 안에서 이만큼 아래로. 착석 여부 버튼(48dp)을 뺀 만큼 더 내림
@@ -238,23 +237,41 @@ class MainActivity : AppCompatActivity(), PageHost {
             val h = (SeatNetwork.instance as? BleSeatNetwork)?.offers()?.firstOrNull { it.second.id == id }?.second
             if (h != null && store.handoff == null) acceptOffer(h) else toast("그 자리 알림은 이미 끝났어요")
         }
-        intent.getStringExtra(EXTRA_ASK_SWAP)?.let { t -> binding.root.post { askSwapped(t) } }
         intent.removeExtra(EXTRA_SEND_DOWN)
         intent.removeExtra(EXTRA_ACCEPT)
-        intent.removeExtra(EXTRA_ASK_SWAP)
     }
 
-    // 연결 중 넘겨주는 사람의 하차역을 지났거나 상대가 크게 멀어짐 (블루투스 신호가 끊기거나 20m 넘게): 자리를 바꿨는지 물음.
+    // 자리를 바꿨는지 물음 (SeatService.pendingAsk: 넘겨주는 사람의 하차역 도착·지남 또는 상대가 크게 멀어짐).
+    // 답할 때까지 질문이 남아 창이 그냥 닫혀도(화면 회전 등) 홈에 오면 다시 물음.
     // '바꿨어요'면 상대 확인 없이 여기서 교체 완료로 끝냄 (상대가 블루투스 밖이면 교체 완료를 주고받을 수 없음)
-    private fun askSwapped(title: String) {
-        if (isFinishing) return
-        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
+    private var askDialog: androidx.appcompat.app.AlertDialog? = null
+    private var asking: SeatService.AskSwap? = null
+    private fun matchedId() = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.id
+
+    private fun showAskSwap() {
+        val ask = SeatService.pendingAsk ?: return
+        if (isFinishing || matchedId() != ask.id) return  // 끝난 연결의 질문
+        SeatService.clearAskNotification(this)  // 화면에서 묻는 중이라 알림은 필요 없음
+        asking = ask
+        askDialog?.takeIf { it.isShowing }?.let { it.setTitle(ask.title); return }  // 묻는 중에 까닭이 바뀜 (도착 → 지남)
+        askDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(ask.title)
             .setMessage("자리를 바꿨나요? 바꿨으면 교체 완료로 연결을 마칠게요.")
-            .setPositiveButton("바꿨어요") { _, _ -> finishSwap(this, h); render() }
-            .setNegativeButton("아직이에요", null)
+            .setPositiveButton("바꿨어요") { _, _ -> answerAsk(swapped = true) }
+            .setNegativeButton("아직이에요") { _, _ -> answerAsk(swapped = false) }
             .show()
+    }
+
+    private fun answerAsk(swapped: Boolean) {
+        val ask = asking ?: return
+        SeatService.answeredAsks += ask
+        if (SeatService.pendingAsk == ask) SeatService.pendingAsk = null
+        if (swapped) {
+            // 창이 떠 있는 사이 연결이 끝났거나 바뀌었으면 아무것도 기록하지 않음
+            val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id == ask.id }
+            if (h != null) finishSwap(this, h) else toast("이미 끝난 연결이에요")
+        }
+        render()
     }
 
     // 원형 메뉴(400x400dp)를 남는 공간(폭·높이)에 맞게 줄임. 고정 화면이라 작은 폰에서도 스크롤 없이 다 보이게
@@ -289,7 +306,8 @@ class MainActivity : AppCompatActivity(), PageHost {
         }
         SendDown.onMatched = { render() }
         SeatService.onPartnerChanged = { render() }
-        SeatService.onAskSwap = ::askSwapped
+        SeatService.onAskSwap = ::showAskSwap
+        showAskSwap()  // 다른 화면·앱 밖에서 생긴 질문 (알림을 눌렀거나 그냥 돌아옴)
         tick.run()
     }
 
@@ -435,6 +453,8 @@ class MainActivity : AppCompatActivity(), PageHost {
     }
 
     private fun render() {
+        // 묻던 연결이 끝났으면(상대가 해제 등) 질문 창을 닫음
+        askDialog?.takeIf { it.isShowing && matchedId() != asking?.id }?.dismiss()
         if (flipping) return  // 뒤집기가 끝나면 다시 그림 (도중에 초록으로 바뀌거나 링이 닫히지 않게)
         val store = store
         val clock = store.clock
@@ -1020,8 +1040,8 @@ class MainActivity : AppCompatActivity(), PageHost {
             Row.AFTER -> {
                 r.rail.mark = RouteRail.Mark.NEXT
                 r.rail.dim = true
-                r.name.textSize = 15f; r.name.typeface = font(600); r.name.setTextColor(getColor(R.color.route_after))
-                r.right.text = "${i}정거장"; r.right.setTextColor(getColor(R.color.route_after))
+                r.name.textSize = 15f; r.name.typeface = font(600); r.name.setTextColor(getColor(R.color.route_after_text))
+                r.right.text = "${i}정거장"; r.right.setTextColor(getColor(R.color.route_after_text))
             }
             Row.DEST -> {
                 r.rail.mark = RouteRail.Mark.DEST

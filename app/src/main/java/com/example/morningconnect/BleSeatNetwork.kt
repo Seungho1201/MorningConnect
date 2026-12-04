@@ -318,11 +318,14 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
             scanning = true
         }
         advertise(if (current is SeatMsg.Presence) presence() else current)  // 그사이 바꾼 룩 반영
+        // 블루투스를 껐다 켜면 확장 광고도 다시 (조용히 갈래요 · 들어가 있는 판)
+        if (quiet) advertiseExt("quiet", SeatMsg.Quiet(me, true))
+        game?.let { advertiseExt("game", it) }
         return a.bluetoothLeAdvertiser != null
     }
 
     // 블루투스가 꺼지면 스캔·광고가 같이 죽음. 주고받던 상태는 두고, 다시 켜지면 start() 로 이어서 찾음
-    fun bluetoothOff() { scanning = false }
+    fun bluetoothOff() { scanning = false; extSets.clear() }  // 확장 광고도 같이 죽음 (start() 가 다시 냄)
 
     fun stop() {
         runCatching { adapter?.bluetoothLeScanner?.stopScan(scanCallback) }
@@ -507,7 +510,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     override fun leave(handoff: Handoff) {
         val session = SeatCodec.session(handoff)
-        quiet = false  // 연결이 끝나면 조용히 갈래요도 끔 (다음 연결에 남지 않게)
+        connectionEnded()
         advertise(SeatMsg.Leave(me, session))
         main.postDelayed({ idle(session) }, LEAVE_LINGER_MS)  // 화면이 꺼진 상대(BALANCED 스캔)도 받을 만큼
     }
@@ -516,7 +519,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     override fun swapped(handoff: Handoff, done: Boolean) {
         val session = SeatCodec.session(handoff)
         advertise(SeatMsg.Swapped(me, session))
-        if (done) { quiet = false; main.postDelayed({ idle(session) }, LEAVE_LINGER_MS) }
+        if (done) { connectionEnded(); main.postDelayed({ idle(session) }, LEAVE_LINGER_MS) }
     }
 
     // 다시 눌러 취소: 상대가 받을 만큼 잠시 알리고 평소 광고로. 그사이 다시 누르면(광고가 바뀜) 그대로 둠
@@ -630,8 +633,13 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     fun invite(to: Int) = advertiseExt("invite", SeatMsg.Invite(me, to, SecureRandom().nextInt()), INVITE_AIR_MS)
 
+    // 연결이 끝나면 이 연결에서 켠 것들을 정리 (다음 연결에 남지 않게): 조용히 갈래요 끔 · 게임해요 광고 멈춤
+    fun connectionEnded() { quiet = false; advertiseExt("invite", null) }
+
+    // 지금 연결된 상대가 나에게 보낸 것만 (끝난 연결의 상대가 남은 광고로 보낸 것은 무시)
     internal fun heardInvite(m: SeatMsg.Invite) {
-        if (m.to != me || invitesSeen.put(m.from, m.id) == m.id) return
+        val partner = Handoff.fromJson(context.store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner?.device
+        if (m.to != me || m.from != partner || invitesSeen.put(m.from, m.id) == m.id) return
         SeatService.notifyInvite(context, lookOf(m.from)?.nick)
     }
 

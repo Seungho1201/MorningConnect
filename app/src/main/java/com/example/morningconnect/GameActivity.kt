@@ -53,6 +53,7 @@ class GameActivity : AppCompatActivity() {
             cards[g] = card
         }
         binding.join.setOnClickListener { openRoom?.let { r -> play { it.joinGame(r) } } }
+        binding.invite.roleButton()
         binding.invite.setOnClickListener {
             val to = partner() ?: return@setOnClickListener
             net?.invite(to)
