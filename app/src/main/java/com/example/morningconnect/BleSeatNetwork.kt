@@ -509,7 +509,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
 
     // ── 오픈톡: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──
 
-    class TalkLine(val from: Int, val look: Look, val text: String)
+    class TalkLine(val from: Int, val look: Look, val text: String, val at: Long = System.currentTimeMillis())  // at = 이 폰이 보내거나 받은 시각
 
     val talk = mutableListOf<TalkLine>()       // 지금 칸에서 오간 말 (from == me 면 내 말)
     val blocked = HashSet<Int>()               // 신고한 사람 (이 폰에서만 가림)

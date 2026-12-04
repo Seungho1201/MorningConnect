@@ -1,36 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오픈톡: 내 말 (오른쪽 노선색 말풍선) -->
+<!-- 오픈톡: 내 말 (카카오톡처럼 오른쪽 말풍선, 왼쪽에 시각. 이름·프로필 없음) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="end"
-    android:orientation="vertical"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp">
+    android:gravity="end|bottom"
+    android:orientation="horizontal"
+    android:paddingTop="10dp">
 
     <TextView
-        android:id="@+id/name"
-        style="@style/Black"
+        android:id="@+id/time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="5dp"
+        android:maxLines="1"
         android:textColor="@color/text_sub"
-        android:textSize="12sp"
-        tools:text="나 · 초록 니트" />
+        android:textSize="10sp"
+        tools:text="오후 3:05" />
 
+    <!-- 말풍선 바탕은 TalkActivity 의 Bubble (오른쪽 6dp 는 꼬리 자리) -->
     <TextView
         android:id="@+id/text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:background="@drawable/bubble_me"
         android:lineBreakWordStyle="phrase"
-        android:lineSpacingMultiplier="1.2"
-        android:maxWidth="250dp"
-        android:paddingStart="14dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="10dp"
+        android:lineSpacingMultiplier="1.15"
+        android:maxWidth="240dp"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="8dp"
         android:textColor="@color/white"
         android:textSize="15sp"
         tools:targetApi="33"

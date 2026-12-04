@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오픈톡: 다른 사람 말 (룩 색 동그라미 + 룩 이름 + 말풍선). 길게 누르면 신고 -->
+<!-- 오픈톡: 다른 사람 말 (카카오톡처럼 둥근 네모 프로필 + 이름 + 말풍선 + 옆에 시각).
+     같은 사람이 같은 분에 이어 말하면 프로필·이름·꼬리는 첫 말에만, 시각은 마지막 말에만 (TalkActivity.add). 길게 누르면 신고 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -7,46 +8,62 @@
     android:background="?attr/selectableItemBackground"
     android:longClickable="true"
     android:orientation="horizontal"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp">
+    android:paddingTop="10dp">
 
-    <View
+    <com.example.morningconnect.CharacterView
         android:id="@+id/avatar"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:importantForAccessibility="no" />
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:padding="4dp" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="4dp"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/name"
-            style="@style/Black"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/text_sub"
+            android:layout_marginStart="6dp"
+            android:layout_marginBottom="4dp"
+            android:textColor="@color/text_sub2"
             android:textSize="12sp"
             tools:text="남색 코트" />
 
-        <TextView
-            android:id="@+id/text"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bubble_other"
-            android:lineBreakWordStyle="phrase"
-            android:lineSpacingMultiplier="1.2"
-            android:maxWidth="250dp"
-            android:paddingStart="14dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="10dp"
-            android:textColor="@color/text_main"
-            android:textSize="15sp"
-            tools:targetApi="33"
-            tools:text="오늘 칸 안이 좀 덥지 않나요?" />
+            android:gravity="bottom"
+            android:orientation="horizontal">
+
+            <!-- 말풍선 바탕은 TalkActivity 의 Bubble (왼쪽 6dp 는 꼬리 자리) -->
+            <TextView
+                android:id="@+id/text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:lineBreakWordStyle="phrase"
+                android:lineSpacingMultiplier="1.15"
+                android:maxWidth="240dp"
+                android:paddingStart="18dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp"
+                android:textColor="@color/text_main"
+                android:textSize="15sp"
+                tools:targetApi="33"
+                tools:text="오늘 칸 안이 좀 덥지 않나요?" />
+
+            <TextView
+                android:id="@+id/time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:maxLines="1"
+                android:textColor="@color/text_sub"
+                android:textSize="10sp"
+                tools:text="오후 3:05" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 오픈톡 보내기 버튼 바탕: 글을 쓰면 노선색, 비었으면 옅은 회색 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/home_line" android:state_enabled="false" />
+    <item android:color="@color/line_color" />
+</selector>
