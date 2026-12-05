@@ -18,7 +18,7 @@ class Handoff(
     val id: String,
     val role: Role,
     var secret: String,         // 연결 확정 메시지(BLE Match)에 실려 감
-    val destStation: Int,        // 넘겨주는 사람이 내릴 역
+    var destStation: Int,        // 넘겨주는 사람이 내릴 역 (연결 중 '아직이에요'로 미루면 바뀜, SeatMsg.Dest)
     var stage: Stage = Stage.WAITING,
     var partner: Peer? = null,
 ) {

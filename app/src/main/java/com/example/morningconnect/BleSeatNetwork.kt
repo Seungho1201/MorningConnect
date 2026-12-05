@@ -53,6 +53,9 @@ sealed class SeatMsg {
 
     data class Swapped(override val from: Int, val session: Int, val on: Boolean = true) : SeatMsg()  // on=false: 다시 눌러 취소
 
+    // 넘겨주는 사람이 연결 중 하차역을 바꿈 (내릴 역에 왔는데 더 가서 내림): 상대 폰도 하차역을 맞추게 잠시 광고
+    data class Dest(override val from: Int, val session: Int, val dest: Int) : SeatMsg()
+
     // 연결된 뒤 한쪽이 해제함: 상대 폰도 연결을 풀게 잠시 광고
     data class Leave(override val from: Int, val session: Int) : SeatMsg()
 
@@ -104,6 +107,7 @@ object SeatCodec {
     private const val LEAVE: Byte = 7
     private const val QUIET: Byte = 8
     private const val INVITE: Byte = 9
+    private const val DEST: Byte = 10  // 예전 버전은 모르는 종류라 그냥 버림
 
     fun encode(m: SeatMsg): ByteArray {
         val b = ByteBuffer.allocate(if (m is SeatMsg.Talk || m is SeatMsg.Game) EXT_MAX else MAX).put(MAGIC)
@@ -132,6 +136,7 @@ object SeatCodec {
             is SeatMsg.Leave -> b.put(LEAVE).putInt(m.from).putInt(m.session)
             is SeatMsg.Quiet -> b.put(QUIET).putInt(m.from).put(if (m.on) 1 else 0)
             is SeatMsg.Invite -> b.put(INVITE).putInt(m.from).putInt(m.to).putInt(m.id)
+            is SeatMsg.Dest -> b.put(DEST).putInt(m.from).putInt(m.session).put(m.dest.toByte())
             is SeatMsg.Talk -> {
                 b.put(TALK).putInt(m.from); putPeer(b, m.sender)
                 // 들어가는 만큼만 (최근 것부터)
@@ -192,6 +197,7 @@ object SeatCodec {
                 LEAVE -> SeatMsg.Leave(from, b.int)
                 QUIET -> SeatMsg.Quiet(from, b.get().toInt() != 0)
                 INVITE -> SeatMsg.Invite(from, b.int, b.int)
+                DEST -> SeatMsg.Dest(from, b.int, (b.get().toInt() and 0xFF).also { require(it < Line.size) })
                 TALK -> SeatMsg.Talk(from, getPeer(b, from), buildList {
                     while (b.hasRemaining()) {
                         val seq = b.short.toInt() and 0xFFFF
@@ -318,6 +324,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     var onLeft: ((from: Int, session: String) -> Unit)? = null  // 연결된 상대가 해제했을 때
     var onSwapped: ((from: Int, session: String, on: Boolean) -> Unit)? = null  // 연결된 상대가 교체 완료를 누름(on)·취소함
     var onTaken: ((String) -> Unit)? = null
+    var onDest: ((from: Int, session: String, dest: Int) -> Unit)? = null  // 연결된 넘겨주는 사람이 하차역을 바꿈
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) = handle(result)
@@ -401,7 +408,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val c = current
         val mine = when (c) {
             is SeatMsg.Offer -> c.session; is SeatMsg.Accept -> c.session
-            is SeatMsg.Match -> c.session; is SeatMsg.Swapped -> c.session; is SeatMsg.Leave -> c.session
+            is SeatMsg.Match -> c.session; is SeatMsg.Swapped -> c.session; is SeatMsg.Leave -> c.session; is SeatMsg.Dest -> c.session
             is SeatMsg.Presence, is SeatMsg.Talk, is SeatMsg.Game, is SeatMsg.Quiet, is SeatMsg.Invite -> return
         }
         if (mine == session) advertise(presence())
@@ -448,6 +455,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
                 onLeft?.invoke(msg.from, Handoff.sessionId(msg.session))
             }
             is SeatMsg.Swapped -> onSwapped?.invoke(msg.from, Handoff.sessionId(msg.session), msg.on)
+            is SeatMsg.Dest -> onDest?.invoke(msg.from, Handoff.sessionId(msg.session), msg.dest)
             else -> Unit
         }
     }
@@ -557,6 +565,16 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
         val msg = SeatMsg.Swapped(me, SeatCodec.session(handoff), on = false)
         advertise(msg)
         main.postDelayed({ if (current === msg) idle(msg.session) }, LEAVE_LINGER_MS)
+    }
+
+    // 하차역을 바꿨다고 상대가 받을 만큼 잠시 알리고 평소 광고로 (교체 완료를 눌러 둔 중이면 그 알림으로 돌아감)
+    override fun changeDest(handoff: Handoff, dest: Int) {
+        val msg = SeatMsg.Dest(me, SeatCodec.session(handoff), dest)
+        advertise(msg)
+        main.postDelayed({
+            if (current !== msg) return@postDelayed
+            if (handoff.swapped) advertise(SeatMsg.Swapped(me, msg.session)) else idle(msg.session)
+        }, LEAVE_LINGER_MS)
     }
 
     // ── 채팅: 블루투스가 닿는 같은 칸 사람끼리만. 서버 없이 광고로 주고받고 앱을 끄면 사라짐 ──

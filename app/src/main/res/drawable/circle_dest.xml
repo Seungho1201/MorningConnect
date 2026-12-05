@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 하차역 아이콘 원 (자리 바꿨는지 묻는 시트): 연한 하차역 색 + 하차역 색 테두리 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/dest_bg" />
+    <stroke android:width="3dp" android:color="@color/dest_color" />
+</shape>

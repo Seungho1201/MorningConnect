@@ -32,6 +32,9 @@ interface SeatNetwork {
     // 교체 완료를 다시 눌러 취소: 상대에게 알림
     fun unswapped(handoff: Handoff) {}
 
+    // 넘겨주는 사람이 연결 중 하차역을 미룸 ('아직이에요' → 새 하차역): 상대에게 알림
+    fun changeDest(handoff: Handoff, dest: Int) {}
+
     fun interface Cancel { fun cancel() }
 
     companion object {

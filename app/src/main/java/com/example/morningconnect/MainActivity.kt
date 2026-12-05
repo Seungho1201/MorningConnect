@@ -247,7 +247,8 @@ class MainActivity : AppCompatActivity(), PageHost {
     // 자리를 바꿨는지 물음 (SeatService.pendingAsk: 넘겨주는 사람의 하차역 도착·지남 또는 상대가 크게 멀어짐).
     // 답할 때까지 질문이 남아 창이 그냥 닫혀도(화면 회전 등) 홈에 오면 다시 물음.
     // '바꿨어요'면 상대 확인 없이 여기서 교체 완료로 끝냄 (상대가 블루투스 밖이면 교체 완료를 주고받을 수 없음)
-    private var askDialog: androidx.appcompat.app.AlertDialog? = null
+    private var askDialog: com.google.android.material.bottomsheet.BottomSheetDialog? = null
+    private var askSheet: com.example.morningconnect.databinding.SheetAskSwapBinding? = null
     private var asking: SeatService.AskSwap? = null
     private fun matchedId() = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.id
 
@@ -256,13 +257,45 @@ class MainActivity : AppCompatActivity(), PageHost {
         if (isFinishing || matchedId() != ask.id) return  // 끝난 연결의 질문
         SeatService.clearAskNotification(this)  // 화면에서 묻는 중이라 알림은 필요 없음
         asking = ask
-        askDialog?.takeIf { it.isShowing }?.let { it.setTitle(ask.title); return }  // 묻는 중에 까닭이 바뀜 (도착 → 지남)
-        askDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(ask.title)
-            .setMessage("자리를 바꿨나요? 바꿨으면 교체 완료로 연결을 마칠게요.")
-            .setPositiveButton("바꿨어요") { _, _ -> answerAsk(swapped = true) }
-            .setNegativeButton("아직이에요") { _, _ -> answerAsk(swapped = false) }
-            .show()
+        askSheet?.takeIf { askDialog?.isShowing == true }?.let { fillAsk(it, ask); return }  // 묻는 중에 까닭이 바뀜 (도착 → 지남)
+        val s = com.example.morningconnect.databinding.SheetAskSwapBinding.inflate(layoutInflater)
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
+            setContentView(s.root)
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
+        fillAsk(s, ask)
+        // 답하지 않고 닫으면(뒤로 · 바깥 누름) 질문이 남아 홈에 다시 오면 또 물음
+        s.yes.setOnClickListener { answerAsk(swapped = true); dialog.dismiss() }
+        s.no.setOnClickListener { answerAsk(swapped = false); dialog.dismiss() }
+        dialog.setOnDismissListener { if (askDialog === dialog) { askDialog = null; askSheet = null } }
+        askDialog = dialog; askSheet = s
+        dialog.show()
+    }
+
+    // 묻는 시트 내용: 까닭(하차역 도착 · 지남 / 상대와 멀어짐) · 연결된 상대 · 내 역할에 맞는 질문
+    private fun fillAsk(s: com.example.morningconnect.databinding.SheetAskSwapBinding, ask: SeatService.AskSwap) {
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.id == ask.id }
+        val clock = store.clock
+        val station = h?.let { Line.at(it.destStation).name }
+        val atStation = h != null && Line.stopsBetween(clock.current(), h.destStation, clock.dir) <= 0
+        s.title.text = ask.title
+        s.chip.isVisible = station != null
+        s.chip.text = if (h?.role == Role.GIVER) "$station · 내릴 역" else "$station · 상대가 내릴 역"
+        // 하차역 까닭은 주황 핀, 멀어짐은 노선색 블루투스
+        s.iconBox.setBackgroundResource(if (atStation) R.drawable.circle_dest else R.drawable.sign_icon)
+        s.icon.setImageResource(if (atStation) R.drawable.ic_pin_fill else R.drawable.ic_bluetooth)
+        s.icon.imageTintList = getColorStateList(if (atStation) R.color.dest_color else R.color.line_color)
+
+        val giver = h?.role != Role.RECEIVER
+        s.partnerCard.isVisible = h?.partner != null
+        h?.partnerAvatarLook?.let { s.partner.look = it }
+        s.partnerLabel.text = if (giver) "자리를 받을 분" else "자리를 넘겨줄 분"
+        s.partnerLook.text = h?.let(::partnerText).orEmpty().ifEmpty { "오늘의 룩을 정하지 않았어요" }
+        s.question.text = if (giver) "자리를 넘겨줬나요?" else "자리에 앉았나요?"
+        s.desc.text = (if (giver) "넘겨줬으면" else "앉았으면") + " 교체 완료로 연결을 마칠게요.\n" +
+            if (giver && atStation) "아직이면 더 가서 내릴 역을 다시 정해요." else "아직이면 연결은 그대로 둬요."
+        s.yes.text = if (giver) "네, 넘겨줬어요" else "네, 앉았어요"
     }
 
     private fun answerAsk(swapped: Boolean) {
@@ -273,7 +306,62 @@ class MainActivity : AppCompatActivity(), PageHost {
             // 창이 떠 있는 사이 연결이 끝났거나 바뀌었으면 아무것도 기록하지 않음
             val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id == ask.id }
             if (h != null) finishSwap(this, h) else toast("이미 끝난 연결이에요")
+        } else {
+            // 넘겨주는 사람이 하차역에 왔거나 지났는데 아직 안 바꿈 = 더 가서 내림 → 새 하차역을 정하게
+            val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id == ask.id && it.role == Role.GIVER }
+            val clock = store.clock
+            if (h != null && Line.stopsBetween(clock.current(), h.destStation, clock.dir) <= 0) askNewDest(h)
         }
+        render()
+    }
+
+    // 더 가서 내릴 역 고르기 (진행 방향 앞의 역). 고르면 내 하차역 · 연결의 하차역을 바꾸고 상대에게 알림.
+    // 안 고르고 닫으면 그대로: 다음 역을 지나면 '지났어요'로 다시 묻고, 그때 또 고를 수 있음
+    private fun askNewDest(h: Handoff) {
+        val clock = store.clock
+        val cur = clock.current()
+        val ahead = (1..Line.ahead(cur, clock.dir)).map { Line.step(cur, it, clock.dir) }
+        if (ahead.isEmpty()) return toast("종점이라 더 갈 역이 없어요")
+        val s = com.example.morningconnect.databinding.SheetNewDestBinding.inflate(layoutInflater)
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
+            setContentView(s.root)
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+        }
+        ahead.forEachIndexed { i, st ->
+            s.stations.addView(LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = 56.dp
+                setPadding(16.dp, 0, 16.dp, 0)
+                background = getDrawable(R.drawable.ripple_row)
+                contentDescription = "${Line.at(st).name}, ${i + 1}정거장 뒤"
+                addView(TextView(this@MainActivity).apply {
+                    text = Line.at(st).name
+                    textSize = 16f; typeface = font(700); setTextColor(getColor(R.color.text_main))
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(this@MainActivity).apply {
+                    text = "${i + 1}정거장"
+                    textSize = 14f; setTextColor(getColor(R.color.text_sub2))
+                })
+                setOnClickListener { dialog.dismiss(); changeDest(h.id, st) }
+            })
+        }
+        if (ahead.size > 6) s.scroll.layoutParams.height = (56 * 6 + 8).dp  // 6줄 넘으면 그 안에서 스크롤
+        s.later.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun changeDest(id: String, station: Int) {
+        // 고르는 사이 연결이 끝났으면 내 하차역만 바꾸지 않고 그만둠
+        val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.id == id } ?: return toast("이미 끝난 연결이에요")
+        val clock = store.clock
+        store.destination = Destination(station, store.alertBefore, clock.arrivalAt(station))
+        ArrivalAlarm.schedule(this)
+        h.destStation = station
+        store.handoff = h.toJson()
+        SeatService.clearAsk(this)  // 옛 하차역으로 묻던 질문·알림은 지움 (새 하차역에 오면 다시 물음)
+        SeatNetwork.instance.changeDest(h, station)
+        toast("${Line.at(station).name}에서 내리는 걸로 바꿨어요. 상대에게도 알렸어요")
         render()
     }
 
