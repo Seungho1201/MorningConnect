@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 버튼 바탕 (색은 SeatWidget 이 노선색으로 입힘) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="16dp" /><solid android:color="@color/white" /></shape>

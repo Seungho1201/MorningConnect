@@ -1,6 +1,8 @@
 package com.example.morningconnect
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -14,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -103,6 +106,21 @@ class FlowTest {
         val intent = android.content.Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_SEND_DOWN, true)
         ActivityScenario.launch<MainActivity>(intent).onActivity {
             assertEquals(Stage.WAITING, Handoff.fromJson(store.handoff)!!.stage)
+        }
+    }
+
+    @Test
+    fun receiver_cardShowsPartnersStopInsteadOfSettingOwn() {
+        // 자리를 이어받는 사람은 연결 중 '하차역 설정하기' 대신 상대가 내릴 역이 보임 (눌러서 바꾸지 않음)
+        store.destination = null
+        val stop = Line.step(store.clock.current(), 2, store.clock.dir)
+        store.handoff = Handoff.create(Role.RECEIVER, stop).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }.toJson()
+        ActivityScenario.launch(MainActivity::class.java).onActivity { a ->
+            idle(1)
+            val picker = a.findViewById<android.widget.LinearLayout>(R.id.picker)
+            val rows = (0 until picker.childCount).map { picker.getChildAt(it).contentDescription?.toString().orEmpty() }
+            assertTrue(rows.toString(), rows.any { it.startsWith("상대가 내릴 역 ${Line.at(stop).name}") })
+            assertTrue(rows.none { it == "하차역 설정하기" })
         }
     }
 
@@ -484,4 +502,45 @@ class FlowTest {
         }
     }
 
+    @Test
+    fun widget_sendDown_opensHomeWithoutBluetooth_cancelsWhileWaiting() {
+        val manager = shadowOf(AppWidgetManager.getInstance(context))
+        val id = manager.createWidget(SeatWidget::class.java, R.layout.widget_seat)
+        fun text(v: Int) = manager.getViewFor(id).findViewById<TextView>(v).text.toString()
+        assertEquals("주변 찾기 꺼짐", text(R.id.status))
+        assertEquals("곧 내려요", text(R.id.sendDownText))
+        fun press(action: String) = Robolectric.buildActivity(WidgetActivity::class.java,
+            Intent(context, WidgetActivity::class.java).setAction(action)).create().get()
+        // 블루투스를 못 켜면(테스트 환경) 홈을 열어 거기서 알림
+        val a = press(SeatWidget.ACTION_SEND_DOWN)
+        assertTrue(a.isFinishing)
+        val home = shadowOf(a).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, home.component?.className)
+        assertTrue(home.getBooleanExtra(MainActivity.EXTRA_SEND_DOWN, false))
+        // 알리는 중이면 위젯이 '알림 취소'가 되고, 누르면 앱을 열지 않고 바로 취소
+        SendDown.start(context)
+        SeatWidget.update(context)
+        assertEquals("알림 취소", text(R.id.sendDownText))
+        val b = press(SeatWidget.ACTION_SEND_DOWN)
+        assertNull(shadowOf(b).nextStartedActivity)
+        assertTrue(!SendDown.waiting)
+        assertNull(store.handoff)
+        assertEquals("곧 내려요", text(R.id.sendDownText))
+        // 주변 찾기도 블루투스를 못 켜면 홈에서 권한 · 블루투스부터
+        assertTrue(shadowOf(press(SeatWidget.ACTION_FIND)).nextStartedActivity.getBooleanExtra(MainActivity.EXTRA_FIND, false))
+        // 서 있으면(자리 찾는 중) 곧 내려요가 흐려지고, 눌러도 보내지 않고 홈만 엶 (알리기 요청은 안 넘김)
+        store.seat = SeatSpot(seated = false)
+        SeatWidget.update(context)
+        assertEquals("곧 내려요, 서 있음이라 알릴 수 없어요", manager.getViewFor(id).findViewById<android.view.View>(R.id.sendDown).contentDescription)
+        val c = shadowOf(press(SeatWidget.ACTION_SEND_DOWN)).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, c.component?.className)
+        assertTrue(!c.getBooleanExtra(MainActivity.EXTRA_SEND_DOWN, false))
+        assertTrue(!SendDown.waiting)
+        assertNull(store.handoff)
+        // 연결되면 '찾는 중' 로딩 표시를 멈추고 '찾기 완료'
+        store.handoff = Handoff.create(Role.GIVER, sadang).apply { stage = Stage.MATCHED; partner = Peer(Look.DEFAULT, 1, 1, device = 42) }.toJson()
+        SeatWidget.update(context)
+        assertEquals("찾기 완료", text(R.id.findText))
+        assertEquals(android.view.View.GONE, manager.getViewFor(id).findViewById<android.view.View>(R.id.findSpin).visibility)
+    }
 }

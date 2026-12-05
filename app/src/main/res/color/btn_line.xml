@@ -2,5 +2,5 @@
 <!-- 노선색 채움 버튼 (못 누를 때 회색) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:color="@color/sign_border" android:state_enabled="false" />
-    <item android:color="@color/line_color" />
+    <item android:color="?attr/lineColor" />
 </selector>

@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         private const val BREATH_MS = 2200L     // 들이쉬기(또는 내쉬기) 한 번
         private const val ASK_SEAT_ON_LAUNCH = true  // 앱에 들어오면 좌석 고르기 시트 (꼭 골라야 닫힘). false 면 오른쪽 위 '자리' 버튼으로만
         const val EXTRA_ACCEPT = "accept"  // 실시간 알림의 '바로 연결': 이 자리 알림(세션 id)에 바로 '갈게요'
+        const val EXTRA_FIND = "find"      // 위젯의 '주변 찾기': 권한 · 블루투스 켜기부터 (앱 밖에서는 못 물어서)
         const val CENTER_BIG = 190f / 168f  // 연결 전 가운데 버튼 크기 (168dp → 190dp)
         private const val CENTER_NEED_DP = 230  // 연결 전 가운데 버튼이 줄지 않으려면 필요한 높이 (190dp + 여유)
         // 곧 내려요를 남는 공간 안에서 이만큼 아래로. 착석 여부 버튼(48dp)을 뺀 만큼 더 내림
@@ -211,7 +212,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         }
         // '서 있어요'는 이제 고르지 않음: 예전에 저장된 서 있음은 지움 (자리는 내 자리 화면에서 고르면 앉아 있음)
         if (store.seat?.seated == false) store.seat = null
-        val asking = savedInstanceState == null && SeatService.hasBle(this) && startBle(onLaunch = true)
+        val asking = savedInstanceState == null && SeatService.hasBle(this) && startBle(onLaunch = !intent.getBooleanExtra(EXTRA_FIND, false))
         if (savedInstanceState == null) fromNotification(intent)
         // 앱에 들어오면 지금 앉은 좌석부터 고르게 (꼭 골라야 닫힘). 알림의 '같은 칸에 알리기'로 들어왔거나 이미 연결 중이면 묻지 않음
         // 권한을 묻는 중이면 권한부터 끝내고 (설명 '나중에' 또는 시스템 권한 창 닫힘) 그다음에 좌석
@@ -225,6 +226,7 @@ class MainActivity : AppCompatActivity(), PageHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (page != HOME) goTo(HOME)  // 알림·다른 화면에서 홈으로 오면 옆 화면에 있었어도 홈으로
+        if (intent.getBooleanExtra(EXTRA_FIND, false) && !SeatService.running) startBle()
         fromNotification(intent)
     }
 
@@ -532,6 +534,7 @@ class MainActivity : AppCompatActivity(), PageHost {
         SeatService.onOfferInApp = null
         (SeatNetwork.instance as? BleSeatNetwork)?.apply { onOfferGone = null; onUnread = null }
         SendDown.onMatched = null
+        SeatWidget.update(this)  // 앱에서 바꾼 하차역 · 호선 · 연결 상태를 홈 화면 위젯에도
         SeatService.onPartnerChanged = null
         SeatService.onAskSwap = null
         ticker.removeCallbacksAndMessages(null)  // 2초마다 그리기 + 자동 '갈게요' 대기 (돌아오면 다시)
@@ -640,9 +643,12 @@ class MainActivity : AppCompatActivity(), PageHost {
 
             val left = store.stopsLeft(now)
             val d = store.destination
+            // 자리를 이어받는 사람(연결 중): 내 하차역 대신 상대(넘겨주는 사람)가 내릴 역을 보여 줌 (지나면 원래대로)
+            val partnerStop = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.role == Role.RECEIVER }
+                ?.destStation?.takeIf { Line.stopsBetween(cur, it, clock.dir) >= 0 }
             // 역 목록은 지금 역이나 하차역이 바뀔 때만 다시 만듦
-            val destStation = d?.station?.takeIf { left != null }
-            if (stopsFor != listOf(cur, destStation, compact, choosing)) fillStops(cur, clock.dir, destStation)
+            val destStation = partnerStop ?: d?.station?.takeIf { left != null }
+            if (stopsFor != listOf(cur, destStation, compact, choosing, partnerStop != null)) fillStops(cur, clock.dir, destStation, partnerStop != null)
             placeTrain()
 
 
@@ -1052,8 +1058,9 @@ class MainActivity : AppCompatActivity(), PageHost {
      * - 사이에 안 보이는 역이 있으면 하차역 바로 앞 선은 점선 (중간 역은 하차역 줄을 눌러 펼친 목록에서)
      * - 하차역이 없으면 마지막 줄은 '하차역 설정하기 ›'
      */
-    private fun fillStops(cur: Int, dir: Int, dest: Int?) = with(binding) {
-        stopsFor = listOf(cur, dest, compact, choosing)
+    // partner: dest 가 내 하차역이 아니라 상대(넘겨주는 사람)가 내릴 역 (자리를 이어받는 사람의 연결 중)
+    private fun fillStops(cur: Int, dir: Int, dest: Int?, partner: Boolean = false) = with(binding) {
+        stopsFor = listOf(cur, dest, compact, choosing, partner)
         picker.removeAllViews()
         val ahead = Line.ahead(cur, dir)  // 종점까지 남은 역 수
         val left = dest?.let { Line.stopsBetween(cur, it, dir) }
@@ -1108,6 +1115,8 @@ class MainActivity : AppCompatActivity(), PageHost {
         for (k in 1..n) stopRow(Row.AFTER, Line.step(dest, k, dir), left + k, bottom = if (k < n) RouteRail.Seg.SOLID else RouteRail.Seg.NONE)
     }
 
+    private fun partnerStop() = stopsFor?.getOrNull(4) == true
+
     private fun addRow(heightDp: Int) = ItemRouteBinding.inflate(layoutInflater, binding.picker, true).also {
         it.root.updateLayoutParams { height = heightDp.dp }
     }
@@ -1133,7 +1142,7 @@ class MainActivity : AppCompatActivity(), PageHost {
                 r.rail.mark = RouteRail.Mark.NOW
                 r.name.textSize = 22f; r.name.typeface = font(800)
                 val getOff = stopsFor?.get(1) == station
-                r.right.text = if (getOff) "지금 내리세요" else "지금"
+                r.right.text = if (!getOff) "지금" else if (partnerStop()) "상대가 내려요" else "지금 내리세요"
                 if (getOff) { r.right.setTextColor(getColor(R.color.dest_text)); r.right.typeface = font(700) }
             }
             Row.NEXT -> {
@@ -1160,6 +1169,11 @@ class MainActivity : AppCompatActivity(), PageHost {
                 r.root.setBackgroundResource(R.drawable.row_dest)
                 r.root.updateLayoutParams<LinearLayout.LayoutParams> { marginStart = -12.dp; marginEnd = -12.dp }
                 r.root.setPadding(12.dp, 0, 12.dp, 0)
+                if (partnerStop()) {  // 상대가 내릴 역: 보여 주기만 (내가 바꾸는 역이 아님)
+                    r.tag.text = "상대가 내릴 역"
+                    r.root.contentDescription = "상대가 내릴 역 $name, ${i}정거장 남음"
+                    return
+                }
                 r.root.foreground = getDrawable(R.drawable.ripple_row_dest)
                 r.root.setOnClickListener { showChooser(true) }  // 하차역 바꾸기: 카드를 펼쳐 다른 역 고르기
                 r.root.contentDescription = "내릴 역 $name, ${i}정거장 남음. 눌러서 하차역 바꾸기"

@@ -30,7 +30,7 @@ class App : Application() {
     private fun fast(on: Boolean) { (SeatNetwork.instance as? BleSeatNetwork)?.fastScan = on }
 
     companion object {
-        private val LINE_THEMES = mapOf(
+        val LINE_THEMES = mapOf(
             2 to R.style.ThemeOverlay_Line2, 3 to R.style.ThemeOverlay_Line3, 4 to R.style.ThemeOverlay_Line4,
             5 to R.style.ThemeOverlay_Line5, 6 to R.style.ThemeOverlay_Line6, 7 to R.style.ThemeOverlay_Line7,
             8 to R.style.ThemeOverlay_Line8, 9 to R.style.ThemeOverlay_Line9,

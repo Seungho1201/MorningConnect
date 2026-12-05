@@ -92,6 +92,25 @@
         <!-- 마이 -->
         <activity android:name=".MyActivity" />
 
+        <!-- 홈 화면 위젯: 곧 내려요 · 주변 찾기 (버튼은 보이지 않는 WidgetActivity 가 받아 바로 처리) -->
+        <receiver
+            android:name=".SeatWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_seat" />
+        </receiver>
+        <activity
+            android:name=".WidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".SeatService"
             android:exported="false"

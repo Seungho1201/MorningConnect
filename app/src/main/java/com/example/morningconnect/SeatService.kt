@@ -80,6 +80,7 @@ class SeatService : Service() {
         net.onDest = { from, session, dest -> partnerDestChanged(this, from, session, dest) }
         SeatNetwork.instance = net
         refreshNow()
+        SeatWidget.update(this)
         StationTracker.start(this)  // GPS 로 지나는 역 (위치 권한이 있을 때만)
         // 앱이 다시 켜져도, 자리 교체 완료를 눌러 둔 상태면 상대에게 계속 알림
         Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED && it.swapped }?.let { net.swapped(it, done = false) }
@@ -92,6 +93,7 @@ class SeatService : Service() {
         unregisterReceiver(bluetoothState)
         (SeatNetwork.instance as? BleSeatNetwork)?.stop()
         SeatNetwork.instance = SimulatedSeatNetwork()
+        SeatWidget.update(this)  // 위젯도 '주변 찾기 꺼짐'으로
         super.onDestroy()
     }
 
@@ -100,8 +102,11 @@ class SeatService : Service() {
     private var shownLive: Live? = null
     private val refresh = object : Runnable {
         override fun run() {
-            val live = now()
-            if (live != shownLive) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(live))
+            val live = now(this@SeatService)
+            if (live != shownLive) {
+                getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(live))
+                SeatWidget.update(this@SeatService)  // 홈 화면 위젯도 같은 상태로
+            }
             checkAskSwap()
             ticker.postDelayed(this, LIVE_REFRESH_MS)
         }
@@ -148,18 +153,7 @@ class SeatService : Service() {
         ticker.post(refresh)
     }
 
-    // 지금 같은 칸 상태: 인원, 누가 '곧 내려요'를 알렸으면 그 자리 (이미 주고받는 중이면 안 띄움),
-    // 내가 알리는 중이면 연결 중, 연결됐으면 연결 완료 + 상대 거리
-    private fun now(): Live {
-        val net = SeatNetwork.instance as? BleSeatNetwork
-        val offer = if (store.handoff == null) net?.offers()?.firstOrNull()?.second else null
-        val sendingTo = if (SendDown.waiting) store.destination?.station else null
-        val partner = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner
-        val partnerFar = partner?.let { distanceText(net?.distance(it.device)) }
-        return live(net?.nearby()?.size ?: 0, offer, sendingTo, partnerFar)
-    }
-
-    private fun ongoing(live: Live = now()): Notification {
+    private fun ongoing(live: Live = now(this)): Notification {
         shownLive = live
         val n = NotificationCompat.Builder(this, channel(this, BG_CHANNEL))
             .setSmallIcon(R.drawable.ic_notify)
@@ -239,6 +233,18 @@ class SeatService : Service() {
         }
         private const val ACTION_STOP = "com.example.morningconnect.SEAT_STOP"
 
+        // 지금 같은 칸 상태 (실시간 알림 · 홈 화면 위젯): 인원, 누가 '곧 내려요'를 알렸으면 그 자리 (이미 주고받는 중이면 안 띄움),
+        // 내가 알리는 중이면 연결 중, 연결됐으면 연결 완료 + 상대 거리
+        fun now(context: Context): Live {
+            val store = context.store
+            val net = SeatNetwork.instance as? BleSeatNetwork
+            val offer = if (store.handoff == null) net?.offers()?.firstOrNull()?.second else null
+            val sendingTo = if (SendDown.waiting) store.destination?.station else null
+            val partner = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED }?.partner
+            val partnerFar = partner?.let { distanceText(net?.distance(it.device)) }
+            return live(net?.nearby()?.size ?: 0, offer, sendingTo, partnerFar)
+        }
+
         val permissions: List<String>
             get() = buildList {
                 if (Build.VERSION.SDK_INT >= 31) {
@@ -265,6 +271,8 @@ class SeatService : Service() {
         // 권한이 있고 블루투스가 켜져 있으면 시작 (이미 켜져 있으면 그대로)
         fun start(context: Context): Boolean {
             if (!hasBle(context) || missingPermissions(context).isNotEmpty() || !bluetoothOn(context)) return false
+            // 서비스가 뜨기 전에 바로 '곧 내려요'를 알려도 블루투스로 나가게 (서비스가 이 네트워크를 이어서 씀)
+            if (SeatNetwork.instance !is BleSeatNetwork) SeatNetwork.instance = BleSeatNetwork(context.applicationContext)
             ContextCompat.startForegroundService(context, Intent(context, SeatService::class.java))
             return true
         }
