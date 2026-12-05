@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 자리이음 아이콘 앞면: 자리를 넘겨주는 순환 화살표 + 의자 (원본 subway-seat-icon.svg, 512 기준).
+     적응형 아이콘은 가운데 66dp 만 늘 보여서 0.66 배로 줄여 원본처럼 둘레에 여백을 둠 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.66" android:scaleY="0.66">
+        <path
+            android:pathData="M398.9,173.5 A165,165 0 1,1 113.1,173.5"
+            android:strokeColor="#8FD3FF"
+            android:strokeWidth="30"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M70.5,184.9 L113.1,173.5 L124.4,216"
+            android:strokeColor="#8FD3FF"
+            android:strokeWidth="30"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M222,170 L222,290 Q222,312 244,312 L312,312"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="32"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M240,312 L240,356 M300,312 L300,356"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="22"
+            android:strokeLineCap="round" />
+    </group>
+</vector>
