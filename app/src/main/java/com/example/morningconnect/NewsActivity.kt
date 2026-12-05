@@ -8,7 +8,8 @@ class NewsActivity : AppCompatActivity(), PageHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hostPage(savedInstanceState, R.id.pageNews) { NewsPage() }
+        growFromRing(R.color.home_bg)  // 홈 링 버튼에서 열었을 때 그 버튼으로 커지고 줄어듦 (뒤로 가기는 finishAfterTransition)
     }
 
-    override fun closePage() = finish()
+    override fun closePage() = finishAfterTransition()
 }

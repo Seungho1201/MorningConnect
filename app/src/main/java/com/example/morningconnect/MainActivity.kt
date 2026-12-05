@@ -181,7 +181,8 @@ class MainActivity : AppCompatActivity(), PageHost {
             center.setOnClickListener { if (held) held = false else onSendDown() }
             holdToDisconnect()
             look.setOnClickListener { goTo(LOOK) }
-            myLook.setOnClickListener { goTo(LOOK) }
+            // 연결 뒤 링의 오늘의 룩 · 뉴스: 채팅 · 미니게임처럼 버튼이 커지며 그 화면이 됨 (아래 줄 버튼은 옆으로 넘김)
+            myLook.setOnClickListener { openFromRing<LookActivity>(myLook) }
             partnerLook.setOnClickListener { showPartnerLook() }
             swap.setOnClickListener {
                 if (flipping) return@setOnClickListener
@@ -191,7 +192,7 @@ class MainActivity : AppCompatActivity(), PageHost {
                 if (h.swapped && FakeCar.isFake(h)) FakeCar.partnerScansLater(this@MainActivity)  // 시뮬레이션 상대도 곧 누름
                 flipSwap(done = h.swapped)
             }
-            news.setOnClickListener { goTo(NEWS) }
+            news.setOnClickListener { openFromRing<NewsActivity>(news) }
             navNews.setOnClickListener { goTo(NEWS) }
             navSeat.setOnClickListener { askSeatSpot { render() } }  // 내 좌석 확인 · 바꾸기
             // 채팅 · 미니게임: 버튼이 스프링으로 커지며 그 화면이 됨 (growFromRing)
