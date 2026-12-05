@@ -60,7 +60,19 @@ fun AppCompatActivity.growFromRing(bg: Int) {
         setAllContainerColors(getColor(bg))
         if (enter) startShapeAppearanceModel = circle else endShapeAppearanceModel = circle
     }
-    window.sharedElementEnterTransition = transform(enter = true)
+    window.sharedElementEnterTransition = transform(enter = true).apply {
+        // 전환은 화면을 처음에 버튼 크기로 배치함 → GridLayout(오늘의 룩 색 고르기)이 그 좁은 배치에서 계산한
+        // 칸 너비를 붙들고 있어 한 칸만 보임 (다시 재도 안 풀림). 다 커진 뒤 GridLayout 의 칸 구조를 새로 계산하게 함
+        addListener(object : android.transition.TransitionListenerAdapter() {
+            override fun onTransitionEnd(transition: android.transition.Transition) {
+                fun View.resetGrids() {
+                    if (this is android.widget.GridLayout) columnCount = columnCount  // 칸 구조를 버리고 다시 배치
+                    (this as? android.view.ViewGroup)?.let { g -> repeat(g.childCount) { g.getChildAt(it).resetGrids() } }
+                }
+                findViewById<View>(android.R.id.content).resetGrids()
+            }
+        })
+    }
     window.sharedElementReturnTransition = transform(enter = false)
 }
 
