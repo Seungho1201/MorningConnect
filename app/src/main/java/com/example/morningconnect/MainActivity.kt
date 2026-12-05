@@ -927,33 +927,48 @@ class MainActivity : AppCompatActivity(), PageHost {
     private fun showPartnerLook() {
         val h = Handoff.fromJson(store.handoff)?.takeIf { it.stage == Stage.MATCHED } ?: return
         val avatar = h.partnerAvatarLook ?: return
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24.dp, 8.dp, 24.dp, 0)
+        val colors = h.partnerColorLook
+        val s = com.example.morningconnect.databinding.SheetPartnerLookBinding.inflate(layoutInflater)
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
+            setContentView(s.root)
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
         }
-        box.addView(CharacterView(this).apply { look = avatar; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LinearLayout.LayoutParams(120.dp, 150.dp))
-        // 색 이름 요약 (색을 구별하기 어려운 분도 알 수 있게 글자로)
-        box.addView(TextView(this).apply {
-            text = h.partnerColorLook?.summary().orEmpty().ifEmpty { avatar.summary() }
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(R.color.text_main))
-            setPadding(0, 12.dp, 0, 0)
-        })
-        box.contentDescription = h.partnerColorLook?.spoken() ?: avatar.summary()
-        // TODO(동료 담당): 자리 받는 사람이 넘겨주는 분의 좌석 보기. 여기 아래에 읽기 전용 좌석 배치도
+        s.role.text = if (h.role == Role.RECEIVER) "자리를 넘겨줄 분" else "자리를 받을 분"
+        s.character.look = avatar
+        // 오른쪽 부위 줄: 색 점 + "상의 / 회색" (색을 구별하기 어려운 분도 알 수 있게 글자로). 가방을 둘 들었으면 둘 다
+        ColorStripLook.PARTS.forEachIndexed { i, name ->
+            val c = colors?.color(i)
+            val value = colors?.partLabel(i) ?: if (i >= ColorStripLook.BAG) "없음" else "선택 안 함"
+            val more = if (i == ColorStripLook.BAG) colors?.bag2Label()?.let { "\n+ $it" } ?: "" else ""
+            s.parts.addView(TextView(this).apply {
+                text = android.text.SpannableStringBuilder().apply {
+                    append(name, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0)
+                    append("\n$value$more")
+                }
+                textSize = 14f
+                setTextColor(getColor(if (c != null) R.color.text_main else R.color.seat_sub))
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = 44.dp
+                compoundDrawablePadding = 10.dp
+                setCompoundDrawablesRelativeWithIntrinsicBounds(partDot(c), null, null, null)
+            })
+        }
+        s.card.contentDescription = colors?.spoken() ?: avatar.summary()
+        s.card.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        // TODO(동료 담당): 자리 받는 사람이 넘겨주는 분의 좌석 보기. 카드 아래(s.card 와 s.ok 사이)에 읽기 전용 좌석 배치도
         //   (SeatMap(interactive = false).select(seat)) 와 위치 문장(seat.sentence())을 붙이면 됨.
         //   좌석은 자리 알림(Offer.seat)으로 이미 받아 h.partnerSeatLocation 에 들어 있음
-        val card = box
-        MaterialAlertDialogBuilder(this)
-            .setTitle("상대 룩")
-            .setMessage("이 옷 색의 분을 찾으세요.")
-            .setView(card)
-            .setPositiveButton("확인", null)
-            .show()
+        s.ok.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    // 상대 룩 부위 색 점 (안 고른 부위는 점선 원)
+    private fun partDot(c: Int?) = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL
+        setSize(20.dp, 20.dp)
+        if (c != null) { setColor(CLOTH_COLORS[c].argb); setStroke(1.dp, getColor(R.color.strip_border)) }
+        else { setColor(android.graphics.Color.TRANSPARENT); setStroke(2.dp, getColor(R.color.strip_border), 4.dp.toFloat(), 3.dp.toFloat()) }
     }
 
     // 링 위 프로필을 누르면 바로 '갈게요' (새 자리 알림 화면 없이). 가장 먼저 누른 한 명만 연결
