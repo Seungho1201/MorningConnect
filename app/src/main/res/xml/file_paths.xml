@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 카메라 앱이 오늘의 룩 사진을 잠깐 써 두는 곳 (앱 캐시, 분석 뒤 지움) -->
+<paths>
+    <cache-path name="look" path="look/" />
+</paths>

@@ -105,6 +105,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- 오늘의 룩 '사진으로 채우기': 카메라 앱이 사진을 써 둘 캐시 파일 (res/xml/file_paths.xml) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

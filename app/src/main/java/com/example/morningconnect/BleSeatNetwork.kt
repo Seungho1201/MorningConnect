@@ -113,6 +113,7 @@ object SeatCodec {
                 // 열차 위치: 출발역(7비트) + 소요산 방면이면 맨 위 비트, 출발 시각(초), 호선 번호
                 m.clock?.let { c ->
                     b.put((c.origin or if (c.dir == Line.BACKWARD) 0x80 else 0).toByte()).putInt((c.startedAt / 1000).toInt()).put(Line.number.toByte())
+                    putBag2(b, m.peer)  // 맨 끝이라 예전 버전은 읽지 않고 넘김
                 }
             }
             is SeatMsg.Offer -> {
@@ -124,7 +125,7 @@ object SeatCodec {
                 val strip = (if (m.strip < 0) STRIP_UNKNOWN else m.strip) or (m.line shl STRIP_BITS)
                 repeat(ColorStripLook.PACK_BYTES) { k -> b.put(((strip shr (8 * k)) and 0xFF).toByte()) }
             }
-            is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver) }
+            is SeatMsg.Accept -> { b.put(ACCEPT).putInt(m.from).putInt(m.session); putPeer(b, m.receiver); putBag2(b, m.receiver) }
             is SeatMsg.Match -> b.put(MATCH).putInt(m.from).putInt(m.session).putInt(m.receiver)
                 .put(m.secret).put(if (m.confirmed) 1 else 0)
             is SeatMsg.Swapped -> b.put(SWAPPED).putInt(m.from).putInt(m.session).put(if (m.on) 1 else 0)
@@ -158,12 +159,13 @@ object SeatCodec {
             val from = b.int
             when (type) {
                 PRESENCE -> {
-                    val peer = getPeer(b, from)
+                    var peer = getPeer(b, from)
                     val clock = if (b.remaining() < 5) null else {
                         val v = b.get().toInt() and 0xFF
                         val started = (b.int.toLong() and 0xFFFFFFFFL) * 1000
                         val line = if (b.hasRemaining()) b.get().toInt() else 1  // 예전 버전 광고는 1호선
                         // 다른 호선(역 번호가 다름)의 열차 위치는 따르지 않음
+                        peer = getBag2(b, peer)
                         if (line != Line.number || (v and 0x7F) >= Line.size) null
                         else TrainClock(v and 0x7F, started, if (v and 0x80 != 0) Line.BACKWARD else Line.FORWARD)
                     }
@@ -184,7 +186,7 @@ object SeatCodec {
                     require(line != Line.number || dest in 0 until Line.size)  // 다른 호선의 하차역 번호는 여기서 따지지 않음
                     SeatMsg.Offer(from, session, dest, giver, seat, tags, strip, line)
                 }
-                ACCEPT -> SeatMsg.Accept(from, b.int, getPeer(b, from))
+                ACCEPT -> SeatMsg.Accept(from, b.int, getBag2(b, getPeer(b, from)))
                 MATCH -> SeatMsg.Match(from, b.int, b.int, ByteArray(8).also { b.get(it) }, b.get().toInt() == 1)
                 SWAPPED -> SeatMsg.Swapped(from, b.int, b.get().toInt() != 0)
                 LEAVE -> SeatMsg.Leave(from, b.int)
@@ -226,6 +228,23 @@ object SeatCodec {
         val total = p.total.coerceAtMost(255)
         val kept = if (p.total > 255) p.kept * 255 / p.total else p.kept
         b.put(kept.toByte()).put(total.toByte())
+    }
+
+    // 두 번째 가방 1바이트 (아바타 룩의 '가방2'): 색<<3 | 가방 종류 번호, 없으면 0xFF.
+    // 자리 알림(Offer)은 24바이트가 꽉 차서 못 넣음 → 받는 쪽이 같은 폰의 최근 Presence 에서 붙임
+    private fun putBag2(b: ByteBuffer, p: Peer) {
+        val item = p.look.items["가방2"]?.takeIf { it.worn }
+        val kind = item?.let { LookCatalog.kinds.getValue("가방").indexOf(it.kind) } ?: -1
+        b.put(if (item == null || kind <= 0) 0xFF.toByte() else ((item.color shl 3) or kind).toByte())
+    }
+
+    private fun getBag2(b: ByteBuffer, p: Peer): Peer {
+        if (!b.hasRemaining()) return p
+        val v = b.get().toInt() and 0xFF
+        val kind = LookCatalog.kinds.getValue("가방").getOrNull(v and 7)
+        val color = v ushr 3
+        if (v == 0xFF || kind == null || kind == NONE || color !in CLOTH_COLORS.indices) return p
+        return Peer(p.look.with("가방2", Item(color, kind)), p.kept, p.total, p.device)
     }
 
     private fun getPeer(b: ByteBuffer, device: Int): Peer {
@@ -406,10 +425,11 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
                 // shortcut: 지하라 진짜 위치는 모름 (역당 2분 계산). 역사 비콘을 쓰게 되면 그 위치를 기준으로
                 msg.clock?.let { c -> if (c.startedAt / 1000 > context.store.clock.startedAt / 1000) ArrivalAlarm.setClock(context, c) }
             }
-            is SeatMsg.Offer -> looks[msg.from] = msg.giver.look
+            // Presence·Accept 는 두 번째 가방까지 실어 옴. 나머지는 못 실으니 전에 받은 두 번째 가방을 이어 붙임
+            is SeatMsg.Offer -> looks[msg.from] = mergeBag2(msg.from, msg.giver.look)
             is SeatMsg.Accept -> looks[msg.from] = msg.receiver.look
-            is SeatMsg.Talk -> looks[msg.from] = msg.sender.look
-            is SeatMsg.Game -> looks[msg.from] = msg.player.look
+            is SeatMsg.Talk -> looks[msg.from] = mergeBag2(msg.from, msg.sender.look)
+            is SeatMsg.Game -> looks[msg.from] = mergeBag2(msg.from, msg.player.look)
             else -> Unit
         }
         listeners.toList().forEach { it(msg) }
@@ -435,7 +455,7 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     // 같은 호선 열차의 자리 알림만 띄움 (다른 호선이면 같은 칸일 수 없음)
     internal fun maybeOffer(o: SeatMsg.Offer) {
         if (o.line != Line.number || o.session in taken || !offered.add(o.session)) return
-        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = o.giver)
+        val h = Handoff(Handoff.sessionId(o.session), Role.RECEIVER, "", o.dest, partner = withBag2(o.giver))
             .apply { partnerSeat = o.seat; partnerTags = o.tags; partnerStrip = o.strip }
         offers[o.from] = h
         onOffer?.invoke(h)
@@ -556,6 +576,11 @@ class BleSeatNetwork(private val context: Context) : SeatNetwork {
     val canTalk get() = Build.VERSION.SDK_INT >= 26 && adapter?.isLeExtendedAdvertisingSupported == true
 
     fun lookOf(id: Int) = looks[id]
+
+    private fun mergeBag2(from: Int, look: Look): Look =
+        if ("가방2" in look.items) look else looks[from]?.items?.get("가방2")?.let { look.with("가방2", it) } ?: look
+
+    private fun withBag2(p: Peer) = Peer(mergeBag2(p.device, p.look), p.kept, p.total, p.device)
 
     fun say(text: String) {
         val t = text.trim().take(TALK_CHARS)

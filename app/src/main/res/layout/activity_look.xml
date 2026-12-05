@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 오늘의 룩: 아바타(상의·하의·신발·가방·모자 색만) + 부위 탭 + 12색 팔레트 + 저장. 같은 칸 사람만 봄 (좌석은 홈의 내 좌석) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -67,6 +68,122 @@
                     tools:text="검정 · 청 · 흰색" />
             </LinearLayout>
 
+            <!-- AI 사진으로 채우기: 사진을 찍거나 고르면 서버(Claude)가 5부위 색을 채움. 저장은 확인 뒤 아래 버튼으로 -->
+            <LinearLayout
+                android:id="@+id/fromPhoto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="20dp"
+                android:background="@drawable/card_ai"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="@drawable/ripple_ai"
+                android:gravity="center_vertical"
+                android:minHeight="72dp"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="12dp">
+
+                <!-- 반짝이는 원 (분석 중엔 돌아가는 표시) -->
+                <FrameLayout
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/circle_ai">
+
+                    <ImageView
+                        android:id="@+id/fromPhotoIcon"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sparkle" />
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/fromPhotoProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:indeterminate="true"
+                        android:visibility="gone"
+                        app:indicatorColor="@color/white"
+                        app:indicatorSize="24dp"
+                        app:trackThickness="2.5dp" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+
+                        <TextView
+                            android:id="@+id/fromPhotoTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="사진으로 채우기"
+                            android:textColor="@color/text_main"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/pill_ai"
+                            android:importantForAccessibility="no"
+                            android:paddingStart="7dp"
+                            android:paddingTop="1dp"
+                            android:paddingEnd="7dp"
+                            android:paddingBottom="1dp"
+                            android:text="AI"
+                            android:textColor="@color/white"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/fromPhotoDesc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="사진 한 장이면 옷 색을 알아서 골라 줘요"
+                        android:textColor="@color/ai_text"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/fromPhotoChevron"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="8dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron"
+                    app:tint="@color/ai_mid" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="20dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.15"
+                android:text="사진은 옷 색을 알아내는 데만 쓰고 저장하지 않아요.\n목 아래로 찍어도 돼요."
+                android:textColor="@color/text_sub2"
+                android:textSize="12sp" />
+
             <!-- 부위 탭: 상의 / 하의 / 신발 / 가방 / 모자 -->
             <LinearLayout
                 android:id="@+id/tabs"
@@ -87,6 +204,14 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
+                <!-- 가방 탭에서만: 첫 번째 가방 / 두 번째 가방 (크로스백 + 손가방처럼 둘 들 때) -->
+                <LinearLayout
+                    android:id="@+id/bagSlots"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/colorLabel"
                     android:layout_width="wrap_content"
@@ -96,6 +221,24 @@
                     android:textSize="16sp"
                     android:textStyle="bold"
                     tools:text="상의 색" />
+
+                <!-- 가방 탭에서만: 가방 종류 (백팩 / 숄더백 / 손가방) -->
+                <LinearLayout
+                    android:id="@+id/bagStyles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/bagColorLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="가방 색"
+                    android:textColor="@color/text_sub2"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
 
                 <GridLayout
                     android:id="@+id/swatches"

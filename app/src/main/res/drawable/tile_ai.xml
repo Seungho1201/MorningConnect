@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사진 고르기 시트의 선택 칸: 흰 바탕 + 연한 보라 테두리, 누르면 보라 물결 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#228B5CF6">
+    <item>
+        <shape>
+            <corners android:radius="20dp" />
+            <solid android:color="@color/white" />
+            <stroke android:width="1.5dp" android:color="#DDD6FE" />
+        </shape>
+    </item>
+</ripple>

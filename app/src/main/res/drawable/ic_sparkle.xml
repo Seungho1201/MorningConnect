@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI: 반짝임 (큰 별 + 작은 별 둘) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M10,3.5C10.6,7.6 12.4,9.4 16.5,10C12.4,10.6 10.6,12.4 10,16.5C9.4,12.4 7.6,10.6 3.5,10C7.6,9.4 9.4,7.6 10,3.5z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M18,13.5C18.3,15.6 19.4,16.7 21.5,17C19.4,17.3 18.3,18.4 18,20.5C17.7,18.4 16.6,17.3 14.5,17C16.6,16.7 17.7,15.6 18,13.5z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M18.5,2.5C18.7,3.8 19.2,4.3 20.5,4.5C19.2,4.7 18.7,5.2 18.5,6.5C18.3,5.2 17.8,4.7 16.5,4.5C17.8,4.3 18.3,3.8 18.5,2.5z" />
+</vector>

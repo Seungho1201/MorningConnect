@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI 카드: 그라데이션 테두리(1.5dp) + 아주 연한 그라데이션 바탕 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <corners android:radius="20dp" />
+            <gradient android:angle="0" android:startColor="@color/ai_start"
+                android:centerColor="@color/ai_mid" android:endColor="@color/ai_end" />
+        </shape>
+    </item>
+    <item android:bottom="1.5dp" android:left="1.5dp" android:right="1.5dp" android:top="1.5dp">
+        <shape>
+            <corners android:radius="18.5dp" />
+            <gradient android:angle="0" android:startColor="@color/ai_soft_start"
+                android:endColor="@color/ai_soft_end" />
+        </shape>
+    </item>
+</layer-list>
