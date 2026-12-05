@@ -62,4 +62,5 @@
     <color name="ai_soft_start">#F5F4FF</color>
     <color name="ai_soft_end">#FDF2F8</color>
     <color name="ai_text">#5B3FD9</color>
+    <color name="ic_launcher_background">#1A4FD6</color>  <!-- 앱 아이콘 바탕 -->
 </resources>
