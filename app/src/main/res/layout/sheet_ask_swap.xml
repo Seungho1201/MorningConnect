@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 연결 중 자리를 바꿨는지 물음 (하차역 도착 · 지남 · 상대와 멀어짐): 까닭 + 연결된 상대 + 바꿨어요 / 아직이에요 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="24dp">
+
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <!-- 까닭: 아이콘 + 칩(하차역) + 제목 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+
+        <FrameLayout
+            android:id="@+id/iconBox"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/circle_dest">
+
+            <ImageView
+                android:id="@+id/icon"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_pin_fill"
+                app:tint="@color/dest_color" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/pill_dest"
+                android:paddingStart="10dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="3dp"
+                android:textColor="@color/dest_text"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="방학 · 내릴 역" />
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:accessibilityHeading="true"
+                android:textColor="@color/text_main"
+                android:textSize="21sp"
+                android:textStyle="bold"
+                tools:text="방학에 도착했어요" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 연결된 상대: 캐릭터 + 오늘의 룩 -->
+    <LinearLayout
+        android:id="@+id/partnerCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/card_route"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp">
+
+        <com.example.morningconnect.CharacterView
+            android:id="@+id/partner"
+            android:layout_width="44dp"
+            android:layout_height="70dp"
+            android:importantForAccessibility="no" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/partnerLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text_sub2"
+                android:textSize="12sp"
+                tools:text="자리를 받을 분" />
+
+            <TextView
+                android:id="@+id/partnerLook"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/text_main"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                tools:text="남색 · 청 · 흰색 · 검정 숄더백" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/question"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:textColor="@color/text_main"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        tools:text="자리를 넘겨줬나요?" />
+
+    <TextView
+        android:id="@+id/desc"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:lineSpacingMultiplier="1.15"
+        android:textColor="@color/text_sub2"
+        android:textSize="13sp"
+        tools:text="넘겨줬으면 교체 완료로 연결을 마칠게요. 아직이면 연결은 그대로 둬요." />
+
+    <TextView
+        android:id="@+id/yes"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/btn_swap"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:textColor="@color/white"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        tools:text="네, 넘겨줬어요" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/no"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="8dp"
+        android:text="아직이에요"
+        android:textColor="@color/text_main"
+        android:textSize="15sp"
+        app:cornerRadius="16dp"
+        app:strokeColor="@color/home_line" />
+</LinearLayout>

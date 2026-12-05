@@ -77,6 +77,7 @@ class SeatService : Service() {
         net.onTaken = { id -> getSystemService(NotificationManager::class.java).cancel(TAG, id.hashCode()) }
         net.onLeft = ::partnerLeft
         net.onSwapped = { from, session, on -> partnerSwapped(this, from, session, on) }
+        net.onDest = { from, session, dest -> partnerDestChanged(this, from, session, dest) }
         SeatNetwork.instance = net
         refreshNow()
         StationTracker.start(this)  // GPS 로 지나는 역 (위치 권한이 있을 때만)
@@ -443,6 +444,17 @@ fun partnerSwapped(context: Context, from: Int, session: String, on: Boolean = t
     if (h.id != session || h.stage != Stage.MATCHED || h.partner?.device != from || h.partnerSwapped == on) return
     h.partnerSwapped = on
     if (h.swapped && on) finishSwap(context, h) else context.store.handoff = h.toJson()
+    SeatService.onPartnerChanged?.invoke()
+}
+
+// 연결된 넘겨주는 사람이 하차역을 미룸: 내 연결의 하차역도 맞추고, 옛 하차역으로 묻던 질문은 지움
+fun partnerDestChanged(context: Context, from: Int, session: String, dest: Int) {
+    val h = Handoff.fromJson(context.store.handoff) ?: return
+    if (h.id != session || h.stage != Stage.MATCHED || h.role != Role.RECEIVER || h.partner?.device != from || h.destStation == dest) return
+    h.destStation = dest
+    context.store.handoff = h.toJson()
+    SeatService.clearAsk(context)
+    android.widget.Toast.makeText(context, "상대가 ${Line.at(dest).name}에서 내리기로 바꿨어요", android.widget.Toast.LENGTH_LONG).show()
     SeatService.onPartnerChanged?.invoke()
 }
 
