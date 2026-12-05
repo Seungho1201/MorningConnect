@@ -26,7 +26,7 @@ object LookCatalog {
         // 뒤에 붙여야 블루투스로 보내는 종류 번호가 예전과 같음 ('바지'는 예전 값, 한 줄 룩에서는 안 보임)
         "하의" to listOf("청바지", "바지", "슬랙스", "반바지", "치마", "면바지", "트레이닝"),
         "신발" to listOf("운동화", "구두", "부츠", "샌들"),
-        "가방" to listOf(NONE, "백팩", "숄더백", "에코백"),
+        "가방" to listOf(NONE, "백팩", "숄더백", "에코백", "손가방"),  // 손가방은 뒤에 (번호 유지)
         "모자" to listOf(NONE, "캡모자", "비니", "버킷햇"),
     )
 }
@@ -49,6 +49,7 @@ data class Look(val items: Map<String, Item>) {
         val parts = mutableListOf(get("상의"), get("하의"))
         if (get("모자").worn) parts += get("모자")
         if (get("가방").worn) parts += get("가방")
+        items["가방2"]?.takeIf { it.worn }?.let { parts += it }  // 가방을 하나 더 들었을 때
         parts += get("신발")
         return parts.joinToString(" · ") { it.label() }
     }

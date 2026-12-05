@@ -111,20 +111,39 @@ class CharacterView(context: Context, attrs: AttributeSet? = null) : View(contex
         }
 
         // 가방 (앞): 상의와 색이 같아도 보이게 늘 진한 테두리 (흰 가방은 회색 테두리)
-        val bagEdge = if (ColorUtils.calculateLuminance(bag.argb) > 0.8) OUTLINE else ColorUtils.blendARGB(bag.argb, 0xFF000000.toInt(), 0.45f)
-        when (bag.kind) {
-            // 백팩은 앞으로 멤: 어깨 끈 + 배 앞 가방 몸통 + 앞주머니 (가방 색이 잘 보이게)
-            "백팩" -> { line.color = darker(bag.argb); line.strokeWidth = 7f
-                canvas.drawLine(CX - 40, 88f, CX - 32, 124f, line); canvas.drawLine(CX + 40, 88f, CX + 32, 124f, line)
-                rect(CX - 46, 118f, CX + 46, 198f, bag.argb, r(22f, 14f), bagEdge, 4f)
-                rect(CX - 32, 156f, CX + 32, 188f, darker(bag.argb), r(10f))
-                line.strokeWidth = 3f; canvas.drawLine(CX - 30, 134f, CX + 30, 134f, line) }
-            "숄더백" -> { line.color = darker(bag.argb); line.strokeWidth = 6f
-                canvas.drawLine(CX - 50, 90f, CX + 70, 196f, line)
-                rect(CX + 52, 186f, CX + 94, 222f, bag.argb, r(8f), bagEdge, 4f) }
-            "에코백" -> { line.color = bag.argb; line.strokeWidth = 5f
-                canvas.drawLine(CX + 62, 96f, CX + 66, 196f, line)
-                rect(CX + 46, 190f, CX + 92, 246f, bag.argb, r(4f), bagEdge, 4f) }
+        fun drawBag(bag: Item) {
+            val bagEdge = if (ColorUtils.calculateLuminance(bag.argb) > 0.8) OUTLINE else ColorUtils.blendARGB(bag.argb, 0xFF000000.toInt(), 0.45f)
+            when (bag.kind) {
+                // 백팩은 앞으로 멤: 어깨 끈 + 배 앞 가방 몸통 + 앞주머니 (가방 색이 잘 보이게)
+                "백팩" -> { line.color = darker(bag.argb); line.strokeWidth = 7f
+                    canvas.drawLine(CX - 40, 88f, CX - 32, 124f, line); canvas.drawLine(CX + 40, 88f, CX + 32, 124f, line)
+                    rect(CX - 46, 118f, CX + 46, 198f, bag.argb, r(22f, 14f), bagEdge, 4f)
+                    rect(CX - 32, 156f, CX + 32, 188f, darker(bag.argb), r(10f))
+                    line.strokeWidth = 3f; canvas.drawLine(CX - 30, 134f, CX + 30, 134f, line) }
+                "숄더백" -> { line.color = darker(bag.argb); line.strokeWidth = 6f
+                    canvas.drawLine(CX - 50, 90f, CX + 70, 196f, line)
+                    rect(CX + 52, 186f, CX + 94, 222f, bag.argb, r(8f), bagEdge, 4f) }
+                "에코백" -> { line.color = bag.argb; line.strokeWidth = 5f
+                    canvas.drawLine(CX + 62, 96f, CX + 66, 196f, line)
+                    rect(CX + 46, 190f, CX + 92, 246f, bag.argb, r(4f), bagEdge, 4f) }
+                // 손가방: 오른쪽 아래에서 손(살색 동그라미)으로 손잡이를 쥐고 듦
+                "손가방" -> {
+                    val l = CX + 34; val rr = CX + 92; val t = 222f; val b = 266f
+                    line.color = darker(bag.argb); line.strokeWidth = 5f
+                    canvas.drawArc(RectF(l + 12, t - 26, rr - 12, t + 14), 180f, 180f, false, line)
+                    rect(l, t, rr, b, bag.argb, r(8f, 10f), bagEdge, 4f)
+                    rect(l + 6, t + 10, rr - 6, t + 14, darker(bag.argb), r(2f))
+                    fill.color = SKIN; canvas.drawCircle((l + rr) / 2, t - 18, 9f, fill)
+                }
+            }
+        }
+        drawBag(bag)
+        // 두 번째 가방: 둘 다 옆에 드는 가방(숄더백·에코백·손가방)이면 겹치지 않게 왼쪽으로 뒤집어 그림
+        look.items["가방2"]?.takeIf { it.worn }?.let { bag2 ->
+            val flip = bag.worn && bag.kind != "백팩" && bag2.kind != "백팩"
+            if (flip) { canvas.save(); canvas.scale(-1f, 1f, CX, 0f) }
+            drawBag(bag2)
+            if (flip) canvas.restore()
         }
 
         // 머리

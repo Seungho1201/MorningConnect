@@ -1,0 +1,14 @@
+// 오늘의 룩 사진 → 5부위 색 (Cloudflare Worker)
+// 시크릿(코드·git 에 넣지 않음): npx wrangler secret put ANTHROPIC_API_KEY
+{
+  "name": "morningconnect-look",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "vars": {
+    "MODEL": "claude-opus-5-5"
+  },
+  // IP 마다 1분에 10번까지 (남용 막기)
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

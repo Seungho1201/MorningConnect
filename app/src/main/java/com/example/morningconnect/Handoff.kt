@@ -36,7 +36,12 @@ class Handoff(
 
     // 상대 오늘의 룩 색: 받은 게 없으면(예전 버전) 상대 룩의 상의·하의·신발 색으로
     val partnerColorLook get() =
-        if (partnerStrip >= 0) ColorStripLook.unpack(partnerStrip) else partner?.look?.let(ColorStripLook::from)
+        if (partnerStrip >= 0) {
+            // 색 띠에는 5부위 색만: 가방 종류·두 번째 가방은 상대 아바타 룩에서
+            val avatar = partner?.look?.let(ColorStripLook::from)
+            ColorStripLook.unpack(partnerStrip, avatar?.bagStyle ?: ColorStripLook.BACKPACK)
+                .copy(bag2 = avatar?.bag2, bag2Style = avatar?.bag2Style ?: ColorStripLook.HAND)
+        } else partner?.look?.let(ColorStripLook::from)
 
     val partnerSeatLocation get() = SeatLocation.fromCode(partnerSeat)
 
